@@ -1,28 +1,56 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, RefreshCw, Save } from "lucide-react";
 import { SupervisorScreenShell } from "@/components/supervisor/SupervisorScreenShell";
 import { Card } from "@/components/ui/ui-components";
 import { apiGet, apiPut } from "@/lib/api-client";
 import { getStoredAuthToken } from "@/lib/auth";
 
-type Preference = { refresh_seconds: 5 | 15 | 30 | 60; alert_sounds_enabled: boolean; in_app_notifications_enabled: boolean; default_landing_route: "/supervisor" | "/supervisor/activity" | "/supervisor/escalations"; updated_at: string };
-const defaults: Preference = { refresh_seconds: 15, alert_sounds_enabled: true, in_app_notifications_enabled: true, default_landing_route: "/supervisor", updated_at: "" };
+type Preference = {
+  refresh_seconds: number;
+  alert_sounds_enabled: boolean;
+  in_app_notifications_enabled: boolean;
+  default_landing_route: "/supervisor" | "/supervisor/activity" | "/supervisor/escalations";
+};
 
 export default function SupervisorSettingsPage() {
-  const [settings, setSettings] = useState<Preference>(defaults);
-  const [message, setMessage] = useState("Loading persisted supervisor preferences.");
+  const [settings, setSettings] = useState<Preference | null>(null);
+  const [message, setMessage] = useState("Loading preferences…");
   const [saving, setSaving] = useState(false);
-  const load = async () => { try { const data = await apiGet<Preference>("/api/supervisor/preferences", getStoredAuthToken()); setSettings(data); setMessage("Preferences are saved per supervisor account. Escalation rules remain server-controlled."); } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to load preferences."); } };
-  useEffect(() => { void load(); }, []);
-  const save = async () => { try { setSaving(true); const data = await apiPut<Preference>("/api/supervisor/preferences", settings, getStoredAuthToken()); setSettings(data); setMessage("Supervisor preferences saved to the backend."); } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save preferences."); } finally { setSaving(false); } };
+  useEffect(() => {
+    apiGet<Preference>("/api/supervisor/preferences", getStoredAuthToken())
+      .then(data => { setSettings(data); setMessage(""); })
+      .catch(error => setMessage(error instanceof Error ? error.message : "Unable to load preferences."));
+  }, []);
 
-  return <SupervisorScreenShell activeKey="settings" contextLabel="Settings" eyebrow="Supervisor / Preferences" title="Supervisor Settings" description="Persist personal display and notification preferences. Campaign risk and escalation policy stay controlled by the backend."><p className="mb-4 rounded-[12px] border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-[12px] text-white/60">{message}</p><div className="grid grid-cols-1 gap-4 xl:grid-cols-[0.9fr_1.1fr]"><Card className="!rounded-[18px] !border-white/[0.06] !bg-[#111420] !p-5"><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/38">Display preferences</div><h2 className="mt-1 font-headline text-[28px] font-semibold tracking-[-0.03em] text-white">Defaults</h2><div className="mt-4 space-y-3"><label className={fieldWrap}><span className={fieldLabel}>Preferred Refresh Interval</span><select value={settings.refresh_seconds} onChange={(event) => setSettings({ ...settings, refresh_seconds: Number(event.target.value) as Preference["refresh_seconds"] })} className={fieldInput}><option value={5}>5 seconds</option><option value={15}>15 seconds</option><option value={30}>30 seconds</option><option value={60}>60 seconds</option></select></label><label className={fieldWrap}><span className={fieldLabel}>Default Landing</span><select value={settings.default_landing_route} onChange={(event) => setSettings({ ...settings, default_landing_route: event.target.value as Preference["default_landing_route"] })} className={fieldInput}><option value="/supervisor">Overview</option><option value="/supervisor/activity">Live activity</option><option value="/supervisor/escalations">Escalations</option></select></label></div></Card><Card className="!rounded-[18px] !border-white/[0.06] !bg-[#111420] !p-5"><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/38">Notifications</div><h2 className="mt-1 font-headline text-[28px] font-semibold tracking-[-0.03em] text-white">Behavior</h2><div className="mt-4 space-y-3"><Toggle label="Enable alert sounds" value={settings.alert_sounds_enabled} onChange={() => setSettings({ ...settings, alert_sounds_enabled: !settings.alert_sounds_enabled })} /><Toggle label="Enable in-app notifications" value={settings.in_app_notifications_enabled} onChange={() => setSettings({ ...settings, in_app_notifications_enabled: !settings.in_app_notifications_enabled })} /></div><div className="mt-4 grid grid-cols-2 gap-2"><button type="button" disabled={saving} onClick={() => void save()} className={saveButton}><Save size={13} /> Save</button><button type="button" disabled={saving} onClick={() => setSettings(defaults)} className={buttonClass}><RefreshCw size={13} /> Reset form</button></div><div className="mt-4 rounded-[12px] border border-[#f6c56f]/18 bg-[#2a2317] p-3 text-[12px] leading-6 text-[#f8dc9b]"><Bell size={14} className="mr-2 inline" />Escalation thresholds and toxic-language rules are enforced on the server and cannot be changed from this personal settings page.</div></Card></div></SupervisorScreenShell>;
+  async function save() {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      setSettings(await apiPut<Preference>("/api/supervisor/preferences", settings, getStoredAuthToken()));
+      setMessage("Default landing page saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save preferences.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <SupervisorScreenShell activeKey="settings" contextLabel="Settings" eyebrow="Supervisor / Preferences" title="Supervisor Settings" description="Choose where to land after signing in. Live escalation views refresh every five seconds.">
+    <Card className="max-w-lg !p-5">
+      {settings && <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-3">
+        <label className="block">Default landing page
+          <select className="mt-2 block w-full rounded border border-white/15 bg-[#191c28] p-2" disabled={saving}
+            value={settings.default_landing_route}
+            onChange={event => setSettings({ ...settings, default_landing_route: event.target.value as Preference["default_landing_route"] })}>
+            <option value="/supervisor">Overview</option>
+            <option value="/supervisor/activity">Live activity</option>
+            <option value="/supervisor/escalations">Escalations</option>
+          </select>
+        </label>
+        <button type="submit" disabled={saving} className="rounded bg-[#b9b7ff] px-4 py-2 text-[#20264b] disabled:opacity-50">Save</button>
+      </form>}
+      <p role="status" className="mt-3 text-sm text-white/70">{message}</p>
+    </Card>
+  </SupervisorScreenShell>;
 }
-function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: () => void }) { return <button type="button" onClick={onChange} className="flex w-full items-center justify-between rounded-[12px] border border-white/[0.06] bg-white/[0.02] px-4 py-3 text-left hover:bg-white/[0.05]"><span className="text-[13px] text-white/76">{label}</span><span className={value ? "rounded-full bg-[#213528] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.11em] text-[#bff3cb]" : "rounded-full bg-[#3b252d] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.11em] text-[#ffd1db]"}>{value ? "On" : "Off"}</span></button>; }
-const fieldWrap = "block rounded-[12px] border border-white/[0.06] bg-white/[0.02] p-3";
-const fieldLabel = "mb-2 block text-[10px] font-semibold uppercase tracking-[0.14em] text-white/42";
-const fieldInput = "h-[42px] w-full rounded-[10px] border border-white/[0.08] bg-[#191c28] px-3 text-[13px] text-white/84 outline-none";
-const buttonClass = "inline-flex h-10 items-center justify-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.03] px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-white/74 hover:bg-white/[0.06] disabled:opacity-40";
-const saveButton = "inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#b9b7ff] px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#20264b] hover:bg-[#c8c6ff] disabled:opacity-40";

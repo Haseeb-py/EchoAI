@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import SessionActivity from "@/components/auth/SessionActivity";
 
 export const metadata: Metadata = {
   title: "EchoAI",
@@ -13,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="antialiased">{children}</body>
+      <body className="antialiased"><SessionActivity />{children}</body>
     </html>
   );
 }

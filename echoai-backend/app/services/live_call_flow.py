@@ -297,8 +297,10 @@ def persist_customer_turn(
     memory = _json_list(state.recent_memory_json)
     memory.append({"speaker": "customer", "text": text})
     state.recent_memory_json = json.dumps(memory[-8:])
-    transition = transition_customer_stage(
-        db, call, text, requested_next_node_id=requested_next_node_id,
+    transition = (
+        StageTransition(False, state.current_node_id, state.current_node_id, "supervisor in control")
+        if state.takeover_actor_id
+        else transition_customer_stage(db, call, text, requested_next_node_id=requested_next_node_id)
     )
     db.add(VoiceTurnReceipt(
         id=str(uuid4()), call_id=call.id, speaker="customer",

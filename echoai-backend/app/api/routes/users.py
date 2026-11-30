@@ -1,3 +1,5 @@
+from datetime import timedelta
+from hashlib import sha256
 from secrets import token_urlsafe
 from uuid import uuid4
 
@@ -6,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
 from app.core.security import hash_password
-from app.models.user import User
+from app.core.time import utcnow
+from app.models.user import AuthSession, PasswordRecovery, User
 from app.models.security import SecurityEvent
 from app.schemas.user import PasswordResetResponse, UserAdminCreate, UserAdminUpdate, UserOut
 from app.services.security_audit import record_security_event
@@ -75,8 +78,14 @@ def update_user(user_id: str, payload: UserAdminUpdate, db: Session = Depends(ge
         user.role = payload.role
     if payload.status is not None:
         user.status = payload.status
+        if payload.status == "active":
+            user.failed_logins = 0
     if payload.password is not None:
         user.hashed_password = hash_password(payload.password)
+        user.failed_logins = 0
+        db.query(PasswordRecovery).filter_by(user_id=user.id).delete()
+    if payload.password is not None or payload.role is not None or payload.status is not None:
+        db.query(AuthSession).filter_by(user_id=user.id).delete()
 
     event = "Account status changed" if payload.status is not None and payload.status != previous_status else "Account updated"
     severity = "warning" if payload.status in {"inactive", "locked"} else "info"
@@ -96,11 +105,13 @@ def reset_password(user_id: str, db: Session = Depends(get_db), _user=Depends(re
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
-    temp_password = f"Temp-{token_urlsafe(6)}"
-    user.hashed_password = hash_password(temp_password)
+    code = token_urlsafe(32)
+    expires_in = 15
+    db.merge(PasswordRecovery(user_id=user.id, digest=sha256(code.encode()).hexdigest(),
+                              expires_at=utcnow() + timedelta(minutes=expires_in)))
     record_security_event(
         db, actor_id=_user.id, user_email=user.email, event="Password reset issued",
-        context="Administrator issued a temporary password. The password value is not retained in audit history.",
+        context="Administrator issued a single-use recovery code.",
     )
     db.commit()
-    return PasswordResetResponse(temporary_password=temp_password)
+    return PasswordResetResponse(recovery_code=code, expires_in_minutes=expires_in)

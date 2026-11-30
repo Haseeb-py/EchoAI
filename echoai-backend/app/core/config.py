@@ -40,3 +40,21 @@ settings = Settings(
     voice_worker_url=os.getenv("VOICE_WORKER_URL", "").rstrip("/"),
     voice_worker_secret=os.getenv("ECHOAI_INTERNAL_VOICE_SECRET", ""),
 )
+
+
+def production_mode() -> bool:
+    return os.getenv("ECHOAI_ENV", "development").strip().lower() == "production"
+
+
+def validate_production_config() -> None:
+    if not production_mode():
+        return
+    problems = []
+    if len(settings.secret_key) < 32 or settings.secret_key == "change-this-in-production":
+        problems.append("set a strong SECRET_KEY")
+    if not settings.cors_origins or any(not origin.startswith("https://") for origin in settings.cors_origins):
+        problems.append("configure explicit HTTPS CORS_ORIGINS")
+    if settings.voice_worker_url and len(settings.voice_worker_secret) < 32:
+        problems.append("set a strong internal voice credential")
+    if problems:
+        raise RuntimeError("Invalid production configuration: " + ", ".join(problems))

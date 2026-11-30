@@ -16,10 +16,16 @@ class SignupPayload(BaseModel):
 
 class LoginPayload(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128)
+
+
+class RecoveryPayload(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=20, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class TokenResponse(BaseModel):
-    access_token: str
+    access_token: str | None = None
     token_type: str = "bearer"
     user: UserOut

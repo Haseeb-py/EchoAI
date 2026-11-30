@@ -166,7 +166,7 @@ def latest_turn_sales_intelligence(db: Session, call_id: str) -> TurnSalesIntell
     return db.query(TurnSalesIntelligence).filter(TurnSalesIntelligence.call_id == call_id).order_by(TurnSalesIntelligence.created_at.desc()).first()
 
 
-def aggregate_call_sales_intelligence(db: Session, call: Call) -> CallSalesSummary:
+def aggregate_call_sales_intelligence(db: Session, call: Call, *, commit: bool = True) -> CallSalesSummary:
     rows = db.query(TurnSalesIntelligence).filter(TurnSalesIntelligence.call_id == call.id).order_by(TurnSalesIntelligence.created_at).all()
     objections = []
     for row in rows:
@@ -190,5 +190,6 @@ def aggregate_call_sales_intelligence(db: Session, call: Call) -> CallSalesSumma
         "buying_signal_count": summary.buying_signal_count, "highest_buying_signal": summary.highest_buying_signal,
         "commitment_confirmed": summary.commitment_confirmed}
     call.analysis_json = json.dumps(analysis)
-    db.commit()
+    if commit:
+        db.commit()
     return summary

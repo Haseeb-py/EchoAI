@@ -184,7 +184,7 @@ def latest_turn_intelligence(db: Session, call_id: str) -> TurnIntelligence | No
     return db.query(TurnIntelligence).filter(TurnIntelligence.call_id == call_id).order_by(TurnIntelligence.created_at.desc()).first()
 
 
-def aggregate_call_experience(db: Session, call: Call) -> CallExperience:
+def aggregate_call_experience(db: Session, call: Call, *, commit: bool = True) -> CallExperience:
     """Rebuild a call aggregate from immutable turn records; safe on retries."""
     rows = db.query(TurnIntelligence).filter(TurnIntelligence.call_id == call.id).order_by(TurnIntelligence.created_at).all()
     sentiments = [row.sentiment for row in rows]
@@ -222,5 +222,6 @@ def aggregate_call_experience(db: Session, call: Call) -> CallExperience:
         "customer_turn_count": aggregate.customer_turn_count,
     }
     call.analysis_json = json.dumps(analysis)
-    db.commit()
+    if commit:
+        db.commit()
     return aggregate

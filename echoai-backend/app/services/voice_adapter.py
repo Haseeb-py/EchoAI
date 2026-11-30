@@ -40,6 +40,8 @@ class PostCallAnalysis(BaseModel):
     objections: list[str]
     extracted_lead_details: ExtractedLeadDetails
     follow_up_recommendation: str
+    key_points: list[str] = Field(default_factory=list)
+    next_actions: list[str] = Field(default_factory=list)
 
 
 def _require_groq_config() -> None:
@@ -138,6 +140,8 @@ def parse_analysis_response(raw: str) -> dict:
     if not isinstance(parsed, dict):
         raise VoiceProviderError("Groq returned post-call analysis in an invalid format")
     try:
-        return PostCallAnalysis.model_validate(parsed).model_dump()
+        analysis = PostCallAnalysis.model_validate(parsed)
+        optional = {"key_points", "next_actions"} - analysis.model_fields_set
+        return analysis.model_dump(exclude=optional)
     except ValidationError as error:
         raise VoiceProviderError("Groq returned incomplete or invalid post-call analysis") from error

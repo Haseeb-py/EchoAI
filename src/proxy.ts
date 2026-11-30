@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { canAccessPath, decodeRoleFromToken, isTokenExpired } from "@/lib/auth";
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   if (
@@ -13,7 +13,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = request.cookies.get("echoai_token")?.value;
+  const token = request.cookies.get("echoai_browser_session")?.value ?? request.cookies.get("echoai_token")?.value;
 
   if (!token || isTokenExpired(token)) {
     const loginUrl = new URL("/login", request.url);

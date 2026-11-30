@@ -9,7 +9,7 @@ import logging
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException, status
+from fastapi import APIRouter, FastAPI, Header, HTTPException, status
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # The backend checks this at every managed-call start. Bumping it prevents an
 # already-running pre-Module-4 worker on port 8081 from silently serving new
 # calls without the diagnostic campaign-context behaviour.
-WORKER_API_VERSION = "module-5-sales-context-v1"
+WORKER_API_VERSION = "echoai-takeover-v2"
 
 
 class PersonaSelection(BaseModel):
@@ -55,25 +55,25 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
-app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")
+demo = APIRouter()
 
 
-@app.get("/", include_in_schema=False)
+@demo.get("/", include_in_schema=False)
 async def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
-@app.get("/api/state")
+@demo.get("/api/state")
 async def state() -> dict[str, object]:
     return controller.snapshot()
 
 
-@app.get("/api/personas")
+@demo.get("/api/personas")
 async def personas() -> list[dict[str, object]]:
     return controller.list_personas()
 
 
-@app.put("/api/persona")
+@demo.put("/api/persona")
 async def select_persona(selection: PersonaSelection) -> dict[str, object]:
     try:
         return controller.select_persona(selection.persona_id)
@@ -81,7 +81,7 @@ async def select_persona(selection: PersonaSelection) -> dict[str, object]:
         raise HTTPException(status_code=404, detail="Unknown persona") from None
 
 
-@app.post("/api/calls/start")
+@demo.post("/api/calls/start")
 async def start_call() -> dict[str, object]:
     try:
         return await controller.start_call()
@@ -91,7 +91,7 @@ async def start_call() -> dict[str, object]:
         ) from None
 
 
-@app.post("/api/calls/credentials")
+@demo.post("/api/calls/credentials")
 async def call_credentials() -> dict[str, str]:
     """Issue browser credentials before the slower server pipeline startup."""
 
@@ -103,7 +103,7 @@ async def call_credentials() -> dict[str, str]:
         ) from None
 
 
-@app.post("/api/calls/end")
+@demo.post("/api/calls/end")
 async def end_call() -> dict[str, object]:
     try:
         return await controller.end_call()
@@ -125,7 +125,7 @@ async def capabilities(x_echoai_voice_secret: str | None = Header(default=None))
     _require_internal_secret(x_echoai_voice_secret)
     return {
         "worker_api_version": WORKER_API_VERSION,
-        "features": ["campaign-context", "audio-complete-ai-persistence", "reconnect-hydration"],
+        "features": ["campaign-context", "audio-complete-ai-persistence", "reconnect-hydration", "supervisor-takeover"],
     }
 
 
@@ -173,16 +173,65 @@ async def end_managed_session(call_id: str, x_echoai_voice_secret: str | None = 
     return {"call_id": call_id, "status": "ended"}
 
 
+class TakeoverRequest(BaseModel):
+    participant_identity: str
+
+
+class CallControlRequest(BaseModel):
+    action: str
+
+
+@app.post("/api/internal/sessions/{call_id}/takeover")
+async def take_over_managed_session(call_id: str, payload: TakeoverRequest, x_echoai_voice_secret: str | None = Header(default=None)) -> dict[str, object]:
+    """Stop AI speech before a supervisor becomes the room's active speaker."""
+    _require_internal_secret(x_echoai_voice_secret)
+    managed = managed_controllers.get(call_id)
+    if not managed or not managed.is_running:
+        raise HTTPException(status_code=404, detail="Managed voice session not found")
+    room = managed.session_manager.room
+    if room is None or payload.participant_identity not in room.remote_participants:
+        raise HTTPException(status_code=409, detail="The supervisor has not joined the call")
+    try:
+        await managed.begin_supervisor_takeover(payload.participant_identity)
+    except RuntimeError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return {"call_id": call_id, "status": "supervisor_takeover", "participant_identity": payload.participant_identity}
+
+
+@app.post("/api/internal/sessions/{call_id}/takeover/cancel")
+async def cancel_managed_takeover(call_id: str, payload: TakeoverRequest, x_echoai_voice_secret: str | None = Header(default=None)):
+    _require_internal_secret(x_echoai_voice_secret)
+    managed = managed_controllers.get(call_id)
+    if not managed:
+        raise HTTPException(404, "Managed voice session not found")
+    await managed.cancel_supervisor_takeover(payload.participant_identity)
+    return {"call_id": call_id, "status": "cancelled"}
+
+
+@app.post("/api/internal/sessions/{call_id}/control")
+async def control_managed_session(call_id: str, payload: CallControlRequest, x_echoai_voice_secret: str | None = Header(default=None)) -> dict[str, object]:
+    _require_internal_secret(x_echoai_voice_secret)
+    if payload.action not in {"mute", "unmute", "hold", "resume"}:
+        raise HTTPException(status_code=422, detail="Unsupported live call control")
+    managed = managed_controllers.get(call_id)
+    if not managed or not managed.is_running:
+        raise HTTPException(status_code=404, detail="Managed voice session not found")
+    return await managed.apply_call_control(payload.action)
+
+
 @app.get("/api/internal/sessions/{call_id}/live")
-async def managed_session_live(call_id: str, after: int = 0, x_echoai_voice_secret: str | None = Header(default=None)) -> dict[str, object]:
+async def managed_session_live(call_id: str, after: int = 0, x_echoai_voice_secret: str | None = Header(default=None),
+                               after_stream: str | None = None) -> dict[str, object]:
     _require_internal_secret(x_echoai_voice_secret)
     managed = managed_controllers.get(call_id)
     if not managed:
         raise HTTPException(status_code=404, detail="Managed voice session not found")
-    return {"session": managed.snapshot(), "events": managed.events_since(after)}
+    stream_id = managed.event_stream_id
+    cursor = 0 if after_stream is not None and after_stream != stream_id else after
+    return {"session": managed.snapshot(), "stream_id": stream_id, "events": managed.events_since(cursor)}
 
 
-@app.get("/api/events")
+@demo.get("/api/events")
 async def events() -> StreamingResponse:
     queue = controller.subscribe_events()
 
@@ -207,6 +256,11 @@ async def events() -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+if os.getenv("ECHOAI_ENABLE_VOICE_DEMO") == "1" and os.getenv("ECHOAI_ENV", "").strip().lower() != "production":
+    app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")
+    app.include_router(demo)
 
 
 def main() -> None:

@@ -2,7 +2,7 @@ from datetime import datetime
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ScriptNode(BaseModel):
@@ -110,18 +110,18 @@ class VoiceTextTurn(BaseModel):
 
 
 class LeadCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     campaign_id: str
     assigned_agent_id: str | None = None
     name: str = Field(min_length=2, max_length=200)
     contact: str = Field(default="", max_length=200)
-    score: int = Field(default=0, ge=0, le=100)
     status: str = Field(default="new", max_length=24)
 
 
 class LeadUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     assigned_agent_id: str | None = None
     name: str | None = Field(default=None, min_length=2, max_length=200)
     contact: str | None = Field(default=None, max_length=200)
-    score: int | None = Field(default=None, ge=0, le=100)
     status: str | None = Field(default=None, max_length=24)
     summary: str | None = Field(default=None, max_length=10000)

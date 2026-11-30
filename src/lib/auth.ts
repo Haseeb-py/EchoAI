@@ -43,6 +43,7 @@ type BackendAuthResponse = {
 export const AUTH_TOKEN_KEY = "echoai_token";
 export const AUTH_USER_KEY = "echoai_user";
 const TOKEN_COOKIE_KEY = "echoai_token";
+const BROWSER_MARKER = "browser-session:";
 
 const ROLE_ACCESS = {
   "/agent": ["agent", "supervisor", "admin"],
@@ -126,9 +127,16 @@ export function persistAuthSession(token: string, user: AuthUser) {
     return;
   }
 
-  window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+  window.localStorage.removeItem(AUTH_TOKEN_KEY);
   window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-  document.cookie = `${TOKEN_COOKIE_KEY}=${token}; path=/; max-age=${60 * 60 * 8}; samesite=lax`;
+  window.localStorage.setItem(BROWSER_MARKER, token);
+  document.cookie = `${TOKEN_COOKIE_KEY}=; path=/; max-age=0; samesite=lax`;
+}
+
+export function authRequestHeaders(token?: string | null): Record<string, string> {
+  return token && !token.startsWith(BROWSER_MARKER)
+    ? { Authorization: `Bearer ${token}` }
+    : { "X-EchoAI-Browser": "1" };
 }
 
 export function clearAuthSession() {
@@ -136,7 +144,14 @@ export function clearAuthSession() {
     return;
   }
 
+  const token = getStoredAuthToken();
+  if (token) {
+    void fetch("/api/auth/logout", {
+      method: "POST", headers: authRequestHeaders(token), keepalive: true,
+    }).catch(() => {});
+  }
   window.localStorage.removeItem(AUTH_TOKEN_KEY);
+  window.localStorage.removeItem(BROWSER_MARKER);
   window.localStorage.removeItem(AUTH_USER_KEY);
   document.cookie = `${TOKEN_COOKIE_KEY}=; path=/; max-age=0; samesite=lax`;
 }
@@ -146,7 +161,7 @@ export function getStoredAuthToken() {
     return null;
   }
 
-  return window.localStorage.getItem(AUTH_TOKEN_KEY);
+  return window.localStorage.getItem(BROWSER_MARKER) ?? window.localStorage.getItem(AUTH_TOKEN_KEY);
 }
 
 export function getStoredAuthUser(): AuthUser | null {
@@ -169,6 +184,7 @@ export function getStoredAuthUser(): AuthUser | null {
 
 export function getStoredSessionRole(): UserRole | null {
   const token = getStoredAuthToken();
+  if (token?.startsWith(BROWSER_MARKER)) return getStoredAuthUser()?.role ?? null;
 
   if (!token || isTokenExpired(token)) {
     return null;
@@ -186,17 +202,13 @@ async function parseError(response: Response) {
   }
 }
 
-function resolveApiUrl(path: string) {
-  const base = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
-  return `${base}${path}`;
-}
-
 async function safePost<T>(path: string, payload: object): Promise<T | null> {
   try {
-    const response = await fetch(resolveApiUrl(path), {
+    const response = await fetch(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "X-EchoAI-Browser": "1",
       },
       body: JSON.stringify(payload),
     });
@@ -223,17 +235,12 @@ export async function loginWithPassword(payload: LoginPayload): Promise<AuthSucc
   const apiResponse = await safePost<BackendAuthResponse>("/api/auth/login", payload);
 
   if (apiResponse) {
-    const token = apiResponse.token ?? apiResponse.access_token;
-
-    if (!token) {
-      throw new Error("Authentication response missing token.");
-    }
-
-    return { token, user: apiResponse.user };
+    if (apiResponse.token || apiResponse.access_token) throw new Error("This server does not support secure browser sessions.");
+    return { token: `${BROWSER_MARKER}${apiResponse.user.id}:${Date.now()}`, user: apiResponse.user };
   }
 
   // No demo fallback - require real backend authentication
-  throw new Error("Backend authentication failed. Please check your credentials and ensure the backend server is running at http://localhost:8000");
+  throw new Error("Backend authentication failed. Check your credentials or try again when the service is available.");
 }
 
 export async function signupWithPassword(payload: SignupPayload): Promise<SignupSuccessResponse> {

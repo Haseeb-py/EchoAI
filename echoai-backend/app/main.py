@@ -1,11 +1,19 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
+
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import settings
+from app.core.config import settings, validate_production_config
 from app.db.base import Base
-from app.db.session import engine
+from app.db.session import SessionLocal, engine
 from app.api.routes import auth, scripts, personas, campaigns, agent, users, operations, voice, preferences, system_settings, voice_sessions
+from app.api.routes import crm
 from app.models import campaign, persona, script, user  # noqa: F401
 from app.models import operations as operations_models  # noqa: F401
 from app.models import preference as preference_model  # noqa: F401
@@ -15,7 +23,12 @@ from app.models import voice_session as voice_session_model  # noqa: F401
 from app.models import voice_turn_receipt as voice_turn_receipt_model  # noqa: F401
 from app.models import cognitive as cognitive_model  # noqa: F401
 from app.models import sales as sales_model  # noqa: F401
+from app.services.post_call import run_post_call_jobs
+from app.api.routes.system_settings import get_system_setting
 
+logger = logging.getLogger(__name__)
+
+validate_production_config()
 Base.metadata.create_all(bind=engine)
 
 
@@ -30,6 +43,9 @@ def ensure_user_columns():
         if "status" not in columns:
             connection.execute(text("ALTER TABLE users ADD COLUMN status VARCHAR(16) DEFAULT 'active'"))
             connection.execute(text("UPDATE users SET status = 'active' WHERE status IS NULL"))
+            connection.commit()
+        if "failed_logins" not in columns:
+            connection.execute(text("ALTER TABLE users ADD COLUMN failed_logins INTEGER NOT NULL DEFAULT 0"))
             connection.commit()
 
 
@@ -54,7 +70,18 @@ def ensure_operational_columns():
         },
         "leads": {
             "assigned_agent_id": "VARCHAR(36)",
+            "suppressed_at": "DATETIME",
+            "suppressed_contact": "VARCHAR(200)",
         },
+        "follow_ups": {
+            "owner_id": "VARCHAR(36)",
+            "source_call_id": "VARCHAR(36)",
+            "priority": "VARCHAR(16) DEFAULT 'normal'",
+            "created_at": "DATETIME",
+            "completed_at": "DATETIME",
+            "completed_by": "VARCHAR(36)",
+        },
+        "post_call_jobs": {"stop_media": "INTEGER NOT NULL DEFAULT 0", "attempts": "INTEGER NOT NULL DEFAULT 0"},
         "escalation_alerts": {
             "acknowledged_at": "DATETIME",
             "resolved_at": "DATETIME",
@@ -64,17 +91,16 @@ def ensure_operational_columns():
             "is_muted": "BOOLEAN DEFAULT 0",
             "is_held": "BOOLEAN DEFAULT 0",
             "takeover_actor_id": "VARCHAR(36)",
+            "takeover_participant_identity": "VARCHAR(160)",
+            "takeover_pending_actor_id": "VARCHAR(36)",
+            "takeover_pending_until": "DATETIME",
+            "takeover_previous_hold": "BOOLEAN NOT NULL DEFAULT 0",
         },
         "turn_intelligence": {
             "acoustic_json": "TEXT DEFAULT '{}'",
             "fused_emotion": "VARCHAR(32) DEFAULT 'unknown'",
         },
         "turn_sales_intelligence": {"objection_types_json": "TEXT DEFAULT '[]'", "upsell_json": "TEXT DEFAULT '[]'"},
-        "call_states": {
-            "is_muted": "BOOLEAN DEFAULT 0",
-            "is_held": "BOOLEAN DEFAULT 0",
-            "takeover_actor_id": "VARCHAR(36)",
-        },
     }
     with engine.connect() as connection:
         for table_name, columns_to_add in required_columns.items():
@@ -82,6 +108,8 @@ def ensure_operational_columns():
             for column_name, definition in columns_to_add.items():
                 if column_name not in existing:
                     connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}"))
+        connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_follow_up_source_call ON follow_ups (source_call_id)"))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_leads_suppressed_contact ON leads (suppressed_contact)"))
         duplicate_turn = connection.execute(text(
             "SELECT 1 FROM call_turns GROUP BY call_id, sequence HAVING COUNT(*) > 1 LIMIT 1"
         )).first()
@@ -95,7 +123,20 @@ def ensure_operational_columns():
 ensure_user_columns()
 ensure_operational_columns()
 
-app = FastAPI(title="EchoAI Backend", version="0.1.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    with SessionLocal() as db:
+        get_system_setting(db)
+    processor = asyncio.create_task(run_post_call_jobs())
+    try:
+        yield
+    finally:
+        processor.cancel()
+        with suppress(asyncio.CancelledError):
+            await processor
+
+
+app = FastAPI(title="EchoAI Backend", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -113,6 +154,7 @@ app.include_router(users.router, prefix="/api/admin", tags=["users"])
 app.include_router(agent.router, prefix="/api", tags=["agent"])
 app.include_router(operations.admin_router, prefix="/api/admin", tags=["operations-admin"])
 app.include_router(operations.router, prefix="/api", tags=["operations"])
+app.include_router(crm.router, prefix="/api", tags=["crm"])
 app.include_router(voice.router, prefix="/api", tags=["temporary-voice"])
 app.include_router(voice_sessions.router, prefix="/api", tags=["voice-sessions"])
 app.include_router(preferences.router, prefix="/api", tags=["supervisor-preferences"])
@@ -122,3 +164,16 @@ app.include_router(system_settings.router, prefix="/api", tags=["system-settings
 @app.get("/api/health")
 def health_check():
     return {"status": "ok"}
+
+
+@app.get("/api/ready")
+def readiness_check():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        if settings.voice_worker_url:
+            voice_sessions.check_worker_capabilities(timeout=2)
+    except (SQLAlchemyError, httpx.HTTPError, ValueError) as error:
+        logger.warning("event=readiness_failed error_type=%s", type(error).__name__)
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    return {"status": "ready"}

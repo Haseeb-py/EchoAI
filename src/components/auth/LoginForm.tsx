@@ -8,9 +8,9 @@ import { AuthCard, AuthField, PasswordField } from "@/components/auth/AuthFormCa
 import {
   canAccessPath,
   clearAuthSession,
-  decodeRoleFromToken,
   getDefaultRouteForRole,
   getStoredAuthToken,
+  getStoredSessionRole,
   isTokenExpired,
   loginWithPassword,
   persistAuthSession,
@@ -54,13 +54,15 @@ export default function LoginForm({
       return;
     }
 
-    const roleFromToken = decodeRoleFromToken(token);
+    const roleFromToken = getStoredSessionRole();
 
     if (roleFromToken) {
       setRole(roleFromToken);
       let cancelled = false;
-      void resolveDestination(roleFromToken, token, nextPath).then((destination) => {
+      void apiGet("/api/auth/session", token).then(() => resolveDestination(roleFromToken, token, nextPath)).then((destination) => {
         if (!cancelled) router.replace(destination);
+      }).catch(() => {
+        if (!cancelled && getStoredAuthToken() === token) clearAuthSession();
       });
       return () => { cancelled = true; };
     }
@@ -148,6 +150,7 @@ export default function LoginForm({
             onChange={setPassword}
             placeholder="Enter your password"
             trailingLabel="Recover"
+            onTrailingClick={() => router.push("/recover")}
             autoComplete="current-password"
           />
         </AuthCard>
@@ -159,7 +162,7 @@ export default function LoginForm({
 type SupervisorPreference = { default_landing_route: "/supervisor" | "/supervisor/activity" | "/supervisor/escalations" };
 
 async function resolveDestination(role: UserRole, token: string, nextPath: string) {
-  if (nextPath && canAccessPath(nextPath, role)) return nextPath;
+  if (/^\/(?:admin|dashboard|supervisor)(?:[/?]|$)/.test(nextPath) && !nextPath.includes("\\") && canAccessPath(nextPath, role)) return nextPath;
   if (role !== "supervisor") return getDefaultRouteForRole(role);
   try {
     const preference = await apiGet<SupervisorPreference>("/api/supervisor/preferences", token);

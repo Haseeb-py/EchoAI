@@ -20,3 +20,8 @@ class VoiceSessionStatusOut(BaseModel):
     call_id: str
     room_name: str
     status: str
+
+
+class SupervisorTakeoverSessionOut(VoiceSessionOut):
+    """Short-lived LiveKit admission credentials for the assigned supervisor."""
+    takeover_active: bool = True

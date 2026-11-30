@@ -5,12 +5,13 @@ import json
 import re
 import logging
 import httpx
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from io import StringIO
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db, require_admin
@@ -28,6 +29,13 @@ from app.core.config import settings
 from app.services.live_call_flow import script_nodes, transition_customer_stage
 from app.services.cognitive_intelligence import aggregate_call_experience, as_payload, persist_turn_intelligence
 from app.services.sales_intelligence import aggregate_call_sales_intelligence, as_payload as sales_as_payload, persist_turn_sales_intelligence
+from app.services.lead_scoring import TERMINAL, refresh_lead_score, score_detail, scored_lead_ids
+from app.services.analytics import summarize_calls
+from app.services.crm import TRANSITIONS, change_status, contact_is_suppressed, read_analysis, reassign_lead, record_call_outputs, record_event
+from app.services.security_audit import record_security_event
+from app.services.post_call import analysis_prompt as _analysis_prompt, disconnect_call
+from app.schemas.lead_score import LeadScoreDetail
+from app.services.escalation import create_escalation_if_needed
 from app.schemas.operations import (
     CallAnalysisPrompt,
     CallComplete,
@@ -49,8 +57,6 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 admin_router = APIRouter(prefix="/scripts/{script_id}/objections")
 
-HUMAN_REQUEST_TERMS = ("human", "supervisor", "real person", "agent please")
-CRITICAL_TERMS = ("cancel", "complaint", "legal action", "fraud")
 
 
 def _require_call_read_access(call: Call, user: User) -> None:
@@ -66,6 +72,15 @@ def _require_call_write_access(call: Call, user: User) -> None:
     if user.role == "admin" or (user.role == "agent" and call.agent_id == user.id):
         return
     raise HTTPException(status_code=403, detail="You cannot update this call")
+
+
+def _require_call_finish_access(db: Session, call: Call, user: User) -> None:
+    state = db.get(CallState, call.id)
+    if state and state.takeover_actor_id:
+        if user.role == "admin" or user.id == state.takeover_actor_id:
+            return
+        raise HTTPException(status_code=403, detail="Only the takeover owner or an administrator may end this call")
+    _require_call_write_access(call, user)
 
 
 def _script_nodes(script: Script | None = None, content: str | None = None) -> list[dict]:
@@ -162,25 +177,6 @@ Approved objection guidance: {objection_rule}
 Rules: stay truthful; do not invent pricing, policy, or product facts; use retrieved knowledge when relevant; if a human is requested, acknowledge the request and do not resist escalation; never use toxic or insulting language."""
 
 
-def _analysis_prompt(call_id: str, transcript: list[dict]) -> str:
-    conversation = "\n".join(f"{item['speaker']}: {item['transcript']}" for item in transcript)
-    return f"""Analyze this completed EchoAI sales call. Return valid JSON only with these keys:
-summary (string), start_sentiment (positive|neutral|negative), end_sentiment (positive|neutral|negative), overall_sentiment (positive|neutral|negative), intent (string), outcome (string), toxic_language (array of objects with phrase and speaker), objections (array of strings), extracted_lead_details (object with contact_details array, stated_needs array, timeline string, budget_context string, decision_maker_context string), follow_up_recommendation (string).
-Do not infer sensitive traits or unstated information. For unknown lead details use empty arrays or empty strings. Only flag toxic language that is explicitly present. Keep the summary factual and concise.
-Call ID: {call_id}
-Transcript:
-{conversation}"""
-
-
-def _escalation_reason(text: str, unresolved_objections: int) -> str | None:
-    lowered = text.lower()
-    if any(term in lowered for term in HUMAN_REQUEST_TERMS):
-        return "Customer requested human supervisor assistance"
-    if any(term in lowered for term in CRITICAL_TERMS):
-        return "Configured critical phrase detected"
-    if unresolved_objections >= 2:
-        return "Repeated unresolved objection"
-    return None
 
 
 @admin_router.post("", status_code=status.HTTP_201_CREATED)
@@ -262,7 +258,11 @@ def delete_objection(script_id: str, entry_id: str, db: Session = Depends(get_db
 def create_call(payload: CallCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if user.role not in {"admin", "agent"}:
         raise HTTPException(status_code=403, detail="Only agents can start calls")
-    campaign = db.query(Campaign).filter(Campaign.id == payload.campaign_id).first()
+    # A write before reading admission state serializes concurrent SQLite starts.
+    # Production startup guarantees the settings row for databases with row locks.
+    db.execute(update(SystemSetting).where(SystemSetting.id == SETTING_ID)
+               .values(max_concurrent_calls=SystemSetting.max_concurrent_calls))
+    campaign = db.query(Campaign).filter(Campaign.id == payload.campaign_id).with_for_update().first()
     if not campaign or campaign.status != "active":
         raise HTTPException(status_code=409, detail="An active campaign is required to start a call")
     setting = db.query(SystemSetting).filter(SystemSetting.id == SETTING_ID).first()
@@ -279,6 +279,8 @@ def create_call(payload: CallCreate, db: Session = Depends(get_db), user: User =
             raise HTTPException(status_code=404, detail="Lead not found for this campaign")
         if user.role == "agent" and lead.assigned_agent_id != user.id:
             raise HTTPException(status_code=403, detail="You can only call leads assigned to you")
+        if contact_is_suppressed(db, lead):
+            raise HTTPException(status_code=409, detail="The lead or contact has opted out of further calls")
         existing_call = db.query(Call).filter(Call.lead_id == lead.id, Call.status == "active").first()
         if existing_call:
             raise HTTPException(status_code=409, detail=f"This lead already has an active call ({existing_call.id}). Complete or disconnect that call before starting another.")
@@ -321,8 +323,10 @@ def recover_orphaned_call(call_id: str, db: Session = Depends(get_db), user: Use
             worker_missing = False
     if not no_session_stale and not worker_missing and (not session or session.status not in {"ended", "worker_failed"}):
         raise HTTPException(status_code=409, detail="The call may still be live and cannot be recovered automatically")
-    call.status = "disconnected"
-    call.completed_at = utcnow()
+    changed = disconnect_call(db, call, user.id)
+    if not changed:
+        db.refresh(call)
+        return {"id": call.id, "status": call.status, "recovered": False}
     if session:
         session.status = "ended"
         session.ended_at = call.completed_at
@@ -339,6 +343,8 @@ def ingest_turn(call_id: str, payload: TurnCreate, db: Session = Depends(get_db)
         raise HTTPException(status_code=404, detail="Active call not found")
     _require_call_write_access(call, user)
     state = db.query(CallState).filter(CallState.call_id == call_id).first()
+    if state and state.takeover_actor_id:
+        raise HTTPException(status_code=409, detail="Supervisor owns this live call")
     if state and state.is_held:
         raise HTTPException(status_code=409, detail="Call is on hold and cannot accept conversation turns")
     campaign = db.query(Campaign).filter(Campaign.id == call.campaign_id).first()
@@ -377,23 +383,14 @@ def ingest_turn(call_id: str, payload: TurnCreate, db: Session = Depends(get_db)
         # current frozen-script goal and uses declared graph edges.
         transition_customer_stage(db, call, payload.transcript)
     objection = _match_objection(db, campaign.script_id if campaign else None, state.current_node_id, payload.transcript)
-    if objection and payload.speaker == "customer":
+    if payload.speaker == "customer" and payload.is_final and (
+        objection or (sales and sales.get("objection_type") not in {None, "none"})
+    ):
         state.unresolved_objections += 1
-    reason = _escalation_reason(payload.transcript, state.unresolved_objections)
-    alert = None
-    if reason:
-        alert = (
-            db.query(EscalationAlert)
-            .filter(EscalationAlert.call_id == call_id, EscalationAlert.reason == reason, EscalationAlert.status != "resolved")
-            .first()
-        )
-        if not alert:
-            alert = EscalationAlert(id=str(uuid4()), call_id=call_id, campaign_id=call.campaign_id, reason=reason)
-            db.add(alert)
-            db.add(EscalationEvent(
-                id=str(uuid4()), alert_id=alert.id, actor_id=user.id,
-                action="auto_triggered", note=reason,
-            ))
+    alert = create_escalation_if_needed(
+        db, call, text=payload.transcript, actor_id=user.id, cognitive=cognitive,
+        sales=sales, unresolved_objections=state.unresolved_objections,
+    ) if payload.speaker == "customer" and payload.is_final else None
     db.commit()
     current_node = next((node for node in nodes if node.get("id") == state.current_node_id), None)
     next_node_ids = current_node.get("next_node_ids") if current_node else None
@@ -420,6 +417,8 @@ def update_call_control(call_id: str, payload: CallControl, db: Session = Depend
     state = db.query(CallState).filter(CallState.call_id == call_id).first()
     if not state:
         raise HTTPException(status_code=404, detail="Call state not found")
+    if state.takeover_actor_id:
+        raise HTTPException(status_code=409, detail="Supervisor owns this live call")
     if payload.action == "mute":
         state.is_muted = True
     elif payload.action == "unmute":
@@ -428,6 +427,17 @@ def update_call_control(call_id: str, payload: CallControl, db: Session = Depend
         state.is_held = True
     else:
         state.is_held = False
+    live_session = db.query(VoiceSession).filter(VoiceSession.call_id == call_id, VoiceSession.status == "active").first()
+    if settings.voice_worker_url and live_session:
+        try:
+            response = httpx.post(
+                f"{settings.voice_worker_url}/api/internal/sessions/{call_id}/control",
+                json={"action": payload.action}, headers={"X-EchoAI-Voice-Secret": settings.voice_worker_secret}, timeout=5,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            db.rollback()
+            raise HTTPException(status_code=503, detail="Voice worker could not apply the live call control") from error
     db.commit()
     return {"call_id": call_id, "is_muted": state.is_muted, "is_held": state.is_held}
 
@@ -437,7 +447,8 @@ def list_supervisor_messages(call_id: str, db: Session = Depends(get_db), user: 
     call = db.query(Call).filter(Call.id == call_id).first()
     if not call:
         raise HTTPException(status_code=404, detail="Call not found")
-    _require_call_read_access(call, user)
+    if user.role != "agent" or call.agent_id != user.id:
+        raise HTTPException(status_code=403, detail="Private guidance is available only to the assigned agent")
     return [{"id": item.id, "supervisor_id": item.supervisor_id, "message": item.message, "created_at": item.created_at}
             for item in db.query(SupervisorMessage).filter(SupervisorMessage.call_id == call_id).order_by(SupervisorMessage.created_at).all()]
 
@@ -505,7 +516,7 @@ def complete_call(call_id: str, payload: CallComplete, db: Session = Depends(get
     call = db.query(Call).filter(Call.id == call_id).first()
     if not call:
         raise HTTPException(status_code=404, detail="Call not found")
-    _require_call_write_access(call, user)
+    _require_call_finish_access(db, call, user)
     if call.status != "active":
         raise HTTPException(status_code=409, detail="Only active calls can be completed")
     call.status = "completed"
@@ -514,11 +525,8 @@ def complete_call(call_id: str, payload: CallComplete, db: Session = Depends(get
     call.summary = payload.summary
     call.analysis_json = json.dumps(payload.analysis or {})
     call.follow_up_recommendation = payload.follow_up_recommendation
-    if call.lead_id:
-        lead = db.query(Lead).filter(Lead.id == call.lead_id).first()
-        if lead:
-            lead.summary = payload.summary
-            lead.status = "converted" if payload.outcome.lower() in {"converted", "conversion", "won"} else "follow_up"
+    record_call_outputs(db, call, user.id)
+    refresh_lead_score(db, call.lead_id, finished_call_id=call.id, actor_id=user.id)
     db.commit()
     aggregate_call_experience(db, call)
     aggregate_call_sales_intelligence(db, call)
@@ -562,6 +570,8 @@ def get_call(call_id: str, db: Session = Depends(get_db), user: User = Depends(g
             "is_muted": state.is_muted if state else False,
             "is_held": state.is_held if state else False,
             "takeover_actor_id": state.takeover_actor_id if state else None,
+            "takeover_active": bool(state and state.takeover_actor_id),
+            "takeover_pending": bool(state and state.takeover_pending_until and state.takeover_pending_until > utcnow()),
             "turns": [{"sequence": item.sequence, "speaker": item.speaker, "transcript": item.transcript,
                        "occurred_at": item.occurred_at} for item in turns],
             "cognitive": {
@@ -580,14 +590,21 @@ def get_call(call_id: str, db: Session = Depends(get_db), user: User = Depends(g
 
 
 @router.get("/calls")
-def list_calls(status_filter: str | None = None, campaign_id: str | None = None, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_calls(status_filter: str | None = None, campaign_id: str | None = None, db: Session = Depends(get_db),
+               user: User = Depends(get_current_user), start: date | None = None, end: date | None = None):
     query = db.query(Call)
     if user.role == "agent":
         query = query.filter(Call.agent_id == user.id)
     elif user.role not in {"admin", "supervisor"}:
         raise HTTPException(status_code=403, detail="Call access is not available for this role")
     if status_filter:
-        query = query.filter(Call.status.in_(["completed", "disconnected"]) if status_filter == "terminal" else Call.status == status_filter)
+        query = query.filter(Call.status.in_(TERMINAL) if status_filter == "terminal" else Call.status == status_filter)
+    if start and end and start > end:
+        raise HTTPException(422, "Start date must be on or before end date")
+    if start:
+        query = query.filter(Call.started_at >= datetime.combine(start, datetime.min.time()))
+    if end and end < date.max:
+        query = query.filter(Call.started_at < datetime.combine(end + timedelta(days=1), datetime.min.time()))
     if campaign_id:
         query = query.filter(Call.campaign_id == campaign_id)
     calls = query.order_by(Call.completed_at.desc(), Call.started_at.desc()).all()
@@ -595,8 +612,11 @@ def list_calls(status_filter: str | None = None, campaign_id: str | None = None,
     lead_ids = {call.lead_id for call in calls if call.lead_id}
     campaigns = db.query(Campaign).filter(Campaign.id.in_(campaign_ids)).all() if campaign_ids else []
     leads = db.query(Lead).filter(Lead.id.in_(lead_ids)).all() if lead_ids else []
+    agent_ids = {call.agent_id for call in calls if call.agent_id}
+    agents = db.query(User).filter(User.id.in_(agent_ids)).all() if agent_ids else []
     campaign_names = {campaign.id: campaign.name for campaign in campaigns}
     lead_names = {lead.id: lead.name for lead in leads}
+    agent_names = {agent.id: agent.name for agent in agents}
     call_ids = {call.id for call in calls}
     states = db.query(CallState).filter(CallState.call_id.in_(call_ids)).all() if call_ids else []
     turns = db.query(CallTurn).filter(CallTurn.call_id.in_(call_ids)).order_by(CallTurn.sequence.desc()).all() if call_ids else []
@@ -610,9 +630,13 @@ def list_calls(status_filter: str | None = None, campaign_id: str | None = None,
     experience_map = {item.call_id: item for item in experiences}
     sales_summaries = db.query(CallSalesSummary).filter(CallSalesSummary.call_id.in_(call_ids)).all() if call_ids else []
     sales_map = {item.call_id: item for item in sales_summaries}
+    intelligence_rows = db.query(TurnIntelligence).filter(TurnIntelligence.call_id.in_(call_ids)).order_by(TurnIntelligence.created_at.desc()).all() if call_ids else []
+    latest_intelligence: dict[str, TurnIntelligence] = {}
+    for item in intelligence_rows:
+        latest_intelligence.setdefault(item.call_id, item)
     return [
         {"id": call.id, "campaign_id": call.campaign_id, "campaign_name": campaign_names.get(call.campaign_id, "Unknown campaign"),
-         "lead_id": call.lead_id, "lead_name": lead_names.get(call.lead_id, "Unknown lead"), "agent_id": call.agent_id, "status": call.status,
+         "lead_id": call.lead_id, "lead_name": lead_names.get(call.lead_id, "Unknown lead"), "agent_id": call.agent_id, "agent_name": agent_names.get(call.agent_id, "Unassigned"), "status": call.status,
          "outcome": call.outcome, "summary": call.summary, "analysis": json.loads(call.analysis_json or "{}"),
          "follow_up_recommendation": call.follow_up_recommendation, "started_at": call.started_at, "completed_at": call.completed_at,
          "cognitive": {"customer_experience": experience_map[call.id].customer_experience,
@@ -625,6 +649,8 @@ def list_calls(status_filter: str | None = None, campaign_id: str | None = None,
                    "highest_buying_signal": sales_map[call.id].highest_buying_signal,
                    "commitment_confirmed": sales_map[call.id].commitment_confirmed} if call.id in sales_map else None,
          "current_node_id": state_map.get(call.id).current_node_id if call.id in state_map else None,
+         "sentiment": latest_intelligence[call.id].sentiment if call.id in latest_intelligence else "unknown",
+         "sentiment_score": latest_intelligence[call.id].sentiment_score if call.id in latest_intelligence else None,
          "is_muted": state_map.get(call.id).is_muted if call.id in state_map else False,
          "is_held": state_map.get(call.id).is_held if call.id in state_map else False,
          "latest_turn": {"speaker": latest_turn_map[call.id].speaker, "transcript": latest_turn_map[call.id].transcript,
@@ -633,6 +659,21 @@ def list_calls(status_filter: str | None = None, campaign_id: str | None = None,
                         "status": alert_map[call.id].status, "takeover_requested": alert_map[call.id].takeover_requested} if call.id in alert_map else None}
         for call in calls
     ]
+
+
+@router.get("/analytics/overview")
+def analytics_overview(start: date | None = None, end: date | None = None,
+                       campaign_id: str | None = None, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    if user.role not in {"admin", "supervisor"}:
+        raise HTTPException(status_code=403, detail="Supervisor or administrator access required")
+    end = end or utcnow().date()
+    start = start or end - timedelta(days=min(29, end.toordinal() - 1))
+    if end == date.max or not 0 <= (end - start).days < 366:
+        raise HTTPException(status_code=422, detail="Select an ordered date range of at most 366 days")
+    if campaign_id and not db.get(Campaign, campaign_id):
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    return summarize_calls(db, start, end, campaign_id)
 
 
 @router.get("/admin/analytics/campaigns")
@@ -709,17 +750,41 @@ def supervisor_performance(db: Session = Depends(get_db), user=Depends(get_curre
     return rows
 
 
+def _require_score_access(db: Session, lead_id: str, user: User) -> None:
+    lead = db.get(Lead, lead_id)
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    if user.role not in {"admin", "supervisor"} and (user.role != "agent" or lead.assigned_agent_id != user.id):
+        raise HTTPException(status_code=403, detail="You do not have access to this lead score")
+
+
+@router.get("/leads/{lead_id}/score", response_model=LeadScoreDetail)
+def get_lead_score(lead_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _require_score_access(db, lead_id, user)
+    return score_detail(db, lead_id)
+
+
+@router.post("/leads/{lead_id}/score/recalculate", response_model=LeadScoreDetail)
+def recalculate_lead_score(lead_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _require_score_access(db, lead_id, user)
+    if refresh_lead_score(db, lead_id, actor_id=user.id, source="requested") is None:
+        raise HTTPException(status_code=409, detail="No finished call with scoring evidence is available")
+    db.commit()
+    return score_detail(db, lead_id)
+
+
 @router.get("/admin/leads")
 def list_admin_leads(db: Session = Depends(get_db), _user=Depends(require_admin)):
     """Track B output contract for Module 8 CRM screens."""
     leads = db.query(Lead).order_by(Lead.created_at.desc()).all()
+    scored = scored_lead_ids(db, [lead.id for lead in leads])
     campaigns = {campaign.id: campaign.name for campaign in db.query(Campaign).all()}
     latest_calls: dict[str, Call] = {}
     for call in db.query(Call).filter(Call.lead_id.is_not(None)).order_by(Call.completed_at.desc(), Call.started_at.desc()).all():
         if call.lead_id:
             latest_calls.setdefault(call.lead_id, call)
     return [
-        {"id": lead.id, "name": lead.name, "contact": lead.contact, "score": lead.score, "status": lead.status, "assigned_agent_id": lead.assigned_agent_id,
+        {"id": lead.id, "name": lead.name, "contact": lead.contact, "score": lead.score if lead.id in scored else None, "status": lead.status, "assigned_agent_id": lead.assigned_agent_id,
          "campaign_id": lead.campaign_id, "campaign_name": campaigns.get(lead.campaign_id, "Unknown campaign"), "summary": lead.summary,
          "latest_call": {"id": call.id, "outcome": call.outcome, "summary": call.summary,
                          "analysis": json.loads(call.analysis_json or "{}"), "follow_up_recommendation": call.follow_up_recommendation,
@@ -730,6 +795,8 @@ def list_admin_leads(db: Session = Depends(get_db), _user=Depends(require_admin)
 
 @router.post("/admin/leads", status_code=status.HTTP_201_CREATED)
 def create_admin_lead(payload: LeadCreate, db: Session = Depends(get_db), _user=Depends(require_admin)):
+    if payload.status not in TRANSITIONS:
+        raise HTTPException(422, "Unknown lead status")
     campaign = db.query(Campaign).filter(Campaign.id == payload.campaign_id).first()
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -741,6 +808,9 @@ def create_admin_lead(payload: LeadCreate, db: Session = Depends(get_db), _user=
             raise HTTPException(status_code=422, detail="Assigned user must be an active agent")
     lead = Lead(id=str(uuid4()), **payload.model_dump())
     db.add(lead)
+    record_event(db, lead, _user.id, "created", None, payload.status)
+    if payload.assigned_agent_id:
+        record_event(db, lead, _user.id, "assignment", None, payload.assigned_agent_id)
     db.commit()
     db.refresh(lead)
     return lead
@@ -748,7 +818,7 @@ def create_admin_lead(payload: LeadCreate, db: Session = Depends(get_db), _user=
 
 @router.put("/admin/leads/{lead_id}")
 def update_admin_lead(lead_id: str, payload: LeadUpdate, db: Session = Depends(get_db), _user=Depends(require_admin)):
-    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    lead = db.query(Lead).filter(Lead.id == lead_id).with_for_update().first()
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
     campaign = db.query(Campaign).filter(Campaign.id == lead.campaign_id).first()
@@ -758,7 +828,14 @@ def update_admin_lead(lead_id: str, payload: LeadUpdate, db: Session = Depends(g
         assignee = db.query(User).filter(User.id == payload.assigned_agent_id).first()
         if not assignee or assignee.role != "agent" or assignee.status != "active":
             raise HTTPException(status_code=422, detail="Assigned user must be an active agent")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    if "status" in updates:
+        change_status(db, lead, updates.pop("status"), _user.id)
+    if "assigned_agent_id" in updates:
+        reassign_lead(db, lead, updates.pop("assigned_agent_id"), _user.id)
+    for field, value in updates.items():
+        if value is None:
+            raise HTTPException(422, f"{field} cannot be null")
         setattr(lead, field, value)
     db.commit()
     db.refresh(lead)
@@ -766,61 +843,77 @@ def update_admin_lead(lead_id: str, payload: LeadUpdate, db: Session = Depends(g
 
 
 @router.get("/admin/reports/calls.csv")
-def export_call_history_csv(db: Session = Depends(get_db), _user=Depends(require_admin)):
-    """Export retained call history, including completed and archived campaigns."""
-    calls = db.query(Call).order_by(Call.started_at.desc()).all()
-    campaign_ids = {call.campaign_id for call in calls}
-    lead_ids = {call.lead_id for call in calls if call.lead_id}
-    campaigns = db.query(Campaign).filter(Campaign.id.in_(campaign_ids)).all() if campaign_ids else []
-    leads = db.query(Lead).filter(Lead.id.in_(lead_ids)).all() if lead_ids else []
-    campaign_map = {campaign.id: campaign for campaign in campaigns}
-    lead_map = {lead.id: lead for lead in leads}
-    escalation_counts = {
-        campaign_id: db.query(EscalationAlert).filter(EscalationAlert.campaign_id == campaign_id).count()
-        for campaign_id in campaign_ids
-    }
+def export_call_history_csv(db: Session = Depends(get_db), user: User = Depends(require_admin),
+                            campaign_id: str | None = None, start: date | None = None, end: date | None = None):
+    if start and end and start > end:
+        raise HTTPException(422, "Start date must be on or before end date")
+    query = db.query(Call, Campaign, Lead).outerjoin(Campaign, Campaign.id == Call.campaign_id).outerjoin(
+        Lead, Lead.id == Call.lead_id,
+    )
+    if campaign_id:
+        query = query.filter(Call.campaign_id == campaign_id)
+    if start:
+        query = query.filter(Call.started_at >= datetime.combine(start, datetime.min.time()))
+    if end and end < date.max:
+        query = query.filter(Call.started_at < datetime.combine(end + timedelta(days=1), datetime.min.time()))
 
-    output = StringIO()
-    writer = csv.DictWriter(output, fieldnames=[
+    record_security_event(db, actor_id=user.id, user_email=user.email, event="Call history export",
+                          context=f"Campaign {campaign_id or 'all'}, dates {start or 'any'} to {end or 'any'}.")
+    db.commit()
+    escalation_counts = dict(db.query(EscalationAlert.campaign_id, func.count(EscalationAlert.id))
+                             .group_by(EscalationAlert.campaign_id).all())
+    fields = [
         "campaign_id", "campaign_name", "campaign_status", "lead_id", "lead_name", "lead_contact",
         "call_id", "call_status", "started_at", "completed_at", "outcome", "summary",
         "start_sentiment", "end_sentiment", "overall_sentiment", "intent", "toxic_language_findings",
         "objections", "extracted_lead_details", "follow_up_recommendation", "campaign_escalation_count",
-    ])
-    writer.writeheader()
-    for call in calls:
-        campaign = campaign_map.get(call.campaign_id)
-        lead = lead_map.get(call.lead_id) if call.lead_id else None
-        analysis = json.loads(call.analysis_json or "{}")
-        writer.writerow({
-            "campaign_id": call.campaign_id,
-            "campaign_name": campaign.name if campaign else "Unknown campaign",
-            "campaign_status": campaign.status if campaign else "unknown",
-            "lead_id": call.lead_id or "",
-            "lead_name": lead.name if lead else "",
-            "lead_contact": lead.contact if lead else "",
-            "call_id": call.id,
-            "call_status": call.status,
-            "started_at": call.started_at.isoformat() if call.started_at else "",
-            "completed_at": call.completed_at.isoformat() if call.completed_at else "",
-            "outcome": call.outcome or "",
-            "summary": call.summary or "",
-            "start_sentiment": analysis.get("start_sentiment", ""),
-            "end_sentiment": analysis.get("end_sentiment", ""),
-            "overall_sentiment": analysis.get("overall_sentiment", ""),
-            "intent": analysis.get("intent", ""),
-            "toxic_language_findings": json.dumps(analysis.get("toxic_language", analysis.get("toxic_language_findings", []))),
-            "objections": json.dumps(analysis.get("objections", [])),
-            "extracted_lead_details": json.dumps(analysis.get("extracted_lead_details", {})),
-            "follow_up_recommendation": call.follow_up_recommendation or "",
-            "campaign_escalation_count": escalation_counts.get(call.campaign_id, 0),
-        })
+    ]
+
+    def stream():
+        buffer = StringIO()
+        writer = csv.DictWriter(buffer, fieldnames=fields)
+        writer.writeheader()
+        yield buffer.getvalue()
+        for call, campaign, lead in query.order_by(Call.started_at.desc()).yield_per(200):
+            analysis = read_analysis(call)
+            row = {
+                "campaign_id": call.campaign_id,
+                "campaign_name": campaign.name if campaign else "Unknown campaign",
+                "campaign_status": campaign.status if campaign else "unknown",
+                "lead_id": call.lead_id or "",
+                "lead_name": lead.name if lead else "",
+                "lead_contact": lead.contact if lead else "",
+                "call_id": call.id,
+                "call_status": call.status,
+                "started_at": call.started_at.isoformat() if call.started_at else "",
+                "completed_at": call.completed_at.isoformat() if call.completed_at else "",
+                "outcome": call.outcome or "",
+                "summary": call.summary or "",
+                "start_sentiment": analysis.get("start_sentiment", ""),
+                "end_sentiment": analysis.get("end_sentiment", ""),
+                "overall_sentiment": analysis.get("overall_sentiment", ""),
+                "intent": analysis.get("intent", ""),
+                "toxic_language_findings": json.dumps(analysis.get("toxic_language", analysis.get("toxic_language_findings", []))),
+                "objections": json.dumps(analysis.get("objections", [])),
+                "extracted_lead_details": json.dumps(analysis.get("extracted_lead_details", {})),
+                "follow_up_recommendation": call.follow_up_recommendation or "",
+                "campaign_escalation_count": escalation_counts.get(call.campaign_id, 0),
+            }
+            buffer.seek(0)
+            buffer.truncate()
+            writer.writerow({key: _safe_csv_value(value) for key, value in row.items()})
+            yield buffer.getvalue()
+
     filename = f"echoai-call-history-{utcnow().date().isoformat()}.csv"
-    return StreamingResponse(
-        iter([output.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return StreamingResponse(stream(), media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store",
+    })
+
+
+def _safe_csv_value(value):
+    if isinstance(value, str) and (value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n"))):
+        return "'" + value
+    return value
 
 
 @router.get("/supervisor/alerts")
@@ -853,11 +946,24 @@ def update_alert(alert_id: str, action: str, payload: EscalationAction, db: Sess
         raise HTTPException(status_code=404, detail="Alert not found")
     if action == "takeover":
         if alert.status == "resolved":
-            raise HTTPException(status_code=409, detail="Resolved alerts cannot be taken over")
+            raise HTTPException(409, "Resolved alerts cannot be taken over")
+        # SQLite ignores SELECT FOR UPDATE; acquire the write lock before checking the reservation.
+        db.execute(update(CallState).where(CallState.call_id == alert.call_id)
+                   .values(takeover_pending_until=CallState.takeover_pending_until, updated_at=CallState.updated_at))
+        call_state = db.query(CallState).filter_by(call_id=alert.call_id).with_for_update().first()
+        if not call_state or call_state.takeover_actor_id:
+            raise HTTPException(409, "Call state is unavailable or ownership has already transferred")
+        now = utcnow()
+        if call_state.takeover_pending_until and call_state.takeover_pending_until > now:
+            raise HTTPException(409, "A supervisor is already joining this call")
+        call = db.query(Call).filter_by(id=alert.call_id, status="active").first()
+        session = db.query(VoiceSession).filter_by(call_id=alert.call_id, status="active").first()
+        if not call or not session:
+            raise HTTPException(409, "Only an active LiveKit call can be taken over")
         alert.takeover_requested = True
-        call_state = db.query(CallState).filter(CallState.call_id == alert.call_id).first()
-        if call_state:
-            call_state.takeover_actor_id = user.id
+        call_state.takeover_pending_actor_id = user.id
+        call_state.takeover_pending_until = now + timedelta(seconds=90)
+        call_state.takeover_participant_identity = f"echoai-supervisor-{user.id}-{uuid4().hex[:8]}"
     elif action == "acknowledge":
         if alert.status != "new":
             raise HTTPException(status_code=409, detail="Only new alerts can be acknowledged")

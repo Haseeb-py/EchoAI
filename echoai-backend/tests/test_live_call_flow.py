@@ -137,7 +137,7 @@ class LiveCallFlowTests(unittest.TestCase):
         response.raise_for_status = Mock()
         capability = Mock()
         capability.raise_for_status = Mock()
-        capability.json.return_value = {"worker_api_version": "module-5-sales-context-v1"}
+        capability.json.return_value = {"worker_api_version": "echoai-takeover-v2"}
         with patch("app.api.routes.voice_sessions.settings", SimpleNamespace(voice_worker_url="http://worker", voice_worker_secret="secret")), \
              patch("app.api.routes.voice_sessions.httpx.get", return_value=capability), \
              patch("app.api.routes.voice_sessions.httpx.post", return_value=response) as post:
@@ -153,7 +153,7 @@ class LiveCallFlowTests(unittest.TestCase):
         self.campaign.script_snapshot_json = json.dumps({"content": json.dumps({"nodes": [{"id": "opening", "type": "opening", "prompt": "Hello, this is [Your name] from EchoAI."}]})})
         session = VoiceSession(id=str(uuid4()), call_id=self.call.id, room_name="room", participant_identity="agent")
         self.db.add(session); self.db.commit()
-        response = Mock(); response.raise_for_status = Mock(); capability = Mock(); capability.raise_for_status = Mock(); capability.json.return_value = {"worker_api_version": "module-5-sales-context-v1"}
+        response = Mock(); response.raise_for_status = Mock(); capability = Mock(); capability.raise_for_status = Mock(); capability.json.return_value = {"worker_api_version": "echoai-takeover-v2"}
         with patch("app.api.routes.voice_sessions.settings", SimpleNamespace(voice_worker_url="http://worker", voice_worker_secret="secret")), patch("app.api.routes.voice_sessions.httpx.get", return_value=capability), patch("app.api.routes.voice_sessions.httpx.post", return_value=response) as post:
             _start_worker(self.call, session, self.db)
         opening = post.call_args.kwargs["json"]["opening_instruction"]
@@ -170,7 +170,7 @@ class LiveCallFlowTests(unittest.TestCase):
         self.campaign.script_snapshot_json = json.dumps({"content": json.dumps({"nodes": nodes})})
         session = VoiceSession(id=str(uuid4()), call_id=self.call.id, room_name="room", participant_identity="agent")
         self.db.add(session); self.db.commit()
-        response = Mock(); response.raise_for_status = Mock(); capability = Mock(); capability.raise_for_status = Mock(); capability.json.return_value = {"worker_api_version": "module-5-sales-context-v1"}
+        response = Mock(); response.raise_for_status = Mock(); capability = Mock(); capability.raise_for_status = Mock(); capability.json.return_value = {"worker_api_version": "echoai-takeover-v2"}
         with patch("app.api.routes.voice_sessions.settings", SimpleNamespace(voice_worker_url="http://worker", voice_worker_secret="secret")), patch("app.api.routes.voice_sessions.httpx.get", return_value=capability), patch("app.api.routes.voice_sessions.httpx.post", return_value=response) as post:
             _start_worker(self.call, session, self.db)
         self.assertEqual(post.call_args.kwargs["json"]["opening_instruction"], "Hello, this is Sarah from GrowthBridge.")

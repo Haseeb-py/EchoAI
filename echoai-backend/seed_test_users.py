@@ -5,6 +5,7 @@ from app.db.session import SessionLocal, engine
 from app.db.base import Base
 from app.models.user import User
 from app.core.security import hash_password
+from app.core.config import production_mode
 
 TEST_USERS = [
     {"email": "admin@echoai.com", "password": "AdminPass123", "name": "Admin User", "role": "admin"},
@@ -13,6 +14,9 @@ TEST_USERS = [
 ]
 
 def seed_users():
+    if production_mode():
+        print("Demo accounts cannot be seeded in production.")
+        sys.exit(1)
     print("Creating database tables...")
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()

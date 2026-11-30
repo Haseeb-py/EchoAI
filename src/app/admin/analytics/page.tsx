@@ -1,5 +1,5 @@
-import { PersistedAnalyticsPage } from "@/components/admin/PersistedOperationsPages";
+import GlobalAnalyticsPage from "@/components/admin/GlobalAnalyticsPage";
 
 export default function AdminAnalyticsRoute() {
-  return <PersistedAnalyticsPage />;
+  return <GlobalAnalyticsPage />;
 }

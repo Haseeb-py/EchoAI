@@ -13,6 +13,7 @@ import {
   Settings,
   Siren,
   UserCircle2,
+  Users,
 } from "lucide-react";
 import { clearAuthSession } from "@/lib/auth";
 import { SearchInput } from "@/components/ui/ui-components";
@@ -22,6 +23,7 @@ const supervisorNavItems = [
   { key: "activity", label: "Team Activity", href: "/supervisor/activity", icon: <Activity size={16} strokeWidth={1.9} aria-hidden="true" /> },
   { key: "escalations", label: "Escalations", href: "/supervisor/escalations", icon: <Siren size={16} strokeWidth={1.9} aria-hidden="true" /> },
   { key: "performance", label: "Performance", href: "/supervisor/performance", icon: <Gauge size={16} strokeWidth={1.9} aria-hidden="true" /> },
+  { key: "leads", label: "Leads", href: "/supervisor/leads", icon: <Users size={16} strokeWidth={1.9} aria-hidden="true" /> },
   { key: "campaigns", label: "Campaigns", href: "/supervisor/campaigns", icon: <Megaphone size={16} strokeWidth={1.9} aria-hidden="true" /> },
   { key: "alerts", label: "Alerts", href: "/supervisor/alerts", icon: <Bell size={16} strokeWidth={1.9} aria-hidden="true" /> },
   { key: "settings", label: "Settings", href: "/supervisor/settings", icon: <Settings size={16} strokeWidth={1.9} aria-hidden="true" /> },

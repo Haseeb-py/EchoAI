@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { SupervisorHeader, SupervisorSidebar } from "@/components/supervisor/SupervisorNavigation";
 
-type SupervisorKey = "overview" | "activity" | "escalations" | "performance" | "campaigns" | "alerts" | "settings";
+type SupervisorKey = "overview" | "activity" | "escalations" | "performance" | "campaigns" | "alerts" | "settings" | "leads";
 
 export function SupervisorScreenShell({
   activeKey,

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 
 class UserOut(BaseModel):
@@ -17,7 +17,7 @@ class UserOut(BaseModel):
 class UserAdminCreate(BaseModel):
     name: str
     email: EmailStr
-    password: str
+    password: str = Field(min_length=8, max_length=128)
     role: Literal["agent", "supervisor", "admin"] = "agent"
     status: Literal["active", "inactive", "locked"] = "active"
 
@@ -25,10 +25,11 @@ class UserAdminCreate(BaseModel):
 class UserAdminUpdate(BaseModel):
     name: str | None = None
     email: EmailStr | None = None
-    password: str | None = None
+    password: str | None = Field(default=None, min_length=8, max_length=128)
     role: Literal["agent", "supervisor", "admin"] | None = None
     status: Literal["active", "inactive", "locked"] | None = None
 
 
 class PasswordResetResponse(BaseModel):
-    temporary_password: str
+    recovery_code: str
+    expires_in_minutes: int

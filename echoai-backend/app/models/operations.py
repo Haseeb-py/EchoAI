@@ -35,6 +35,16 @@ class CallTurn(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class PostCallJob(Base):
+    __tablename__ = "post_call_jobs"
+
+    call_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    available_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    stop_media: Mapped[int] = mapped_column(Integer, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class CallState(Base):
     __tablename__ = "call_states"
 
@@ -46,9 +56,10 @@ class CallState(Base):
     is_muted: Mapped[bool] = mapped_column(default=False)
     is_held: Mapped[bool] = mapped_column(default=False)
     takeover_actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    is_muted: Mapped[bool] = mapped_column(default=False)
-    is_held: Mapped[bool] = mapped_column(default=False)
-    takeover_actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    takeover_pending_actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    takeover_pending_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    takeover_previous_hold: Mapped[bool] = mapped_column(default=False)
+    takeover_participant_identity: Mapped[str | None] = mapped_column(String(160), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
@@ -112,6 +123,8 @@ class Lead(Base):
     score: Mapped[int] = mapped_column(Integer, default=0)
     summary: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(24), default="new")
+    suppressed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    suppressed_contact: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -123,6 +136,24 @@ class FollowUp(Base):
     due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(24), default="pending")
+    owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    source_call_id: Mapped[str | None] = mapped_column(String(36), nullable=True, unique=True)
+    priority: Mapped[str] = mapped_column(String(16), default="normal")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
+class LeadEvent(Base):
+    __tablename__ = "lead_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    lead_id: Mapped[str] = mapped_column(String(36), index=True)
+    actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    action: Mapped[str] = mapped_column(String(32))
+    previous_value: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    next_value: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class KnowledgeEntry(Base):

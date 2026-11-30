@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { CheckCircle2, RefreshCw, UserRound } from "lucide-react";
 import { SupervisorScreenShell } from "@/components/supervisor/SupervisorScreenShell";
 import { Badge, Card } from "@/components/ui/ui-components";
@@ -67,13 +68,13 @@ export default function EscalationsPage() {
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()), [alerts, severityFilter, statusFilter]);
   const selected = filtered.find((alert) => alert.id === selectedId) || filtered[0] || null;
 
-  const takeAction = async (action: "acknowledge" | "resolve" | "takeover") => {
+  const takeAction = async (action: "acknowledge" | "resolve") => {
     if (!selected) return;
     try {
       const updated = await apiPost<EscalationAlert>(`/api/supervisor/alerts/${selected.id}/${action}`, { note: note.trim() }, getStoredAuthToken());
       setAlerts((current) => current.map((alert) => alert.id === selected.id ? { ...alert, ...updated, events: alert.events } : alert));
       setNote("");
-      setMessage(`Escalation ${action === "resolve" ? "resolved" : action === "takeover" ? "marked for takeover" : "acknowledged"}.`);
+      setMessage(`Escalation ${action === "resolve" ? "resolved" : "acknowledged"}.`);
       await loadAlerts();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to update escalation.");
@@ -110,7 +111,7 @@ export default function EscalationsPage() {
           {selected ? <><div className="mb-4 flex items-center justify-between"><h2 className="font-headline text-[28px] font-semibold tracking-[-0.03em] text-white">Alert Detail</h2><Badge color="primary">{selected.id.slice(0, 8)}</Badge></div>
             <div className="grid grid-cols-2 gap-2 text-[12px] text-white/60"><div className={mini}>Status: {selected.status}</div><div className={mini}>Severity: {selected.severity}</div><div className={mini}>Acknowledged: {formatDate(selected.acknowledged_at)}</div><div className={mini}>Resolved: {formatDate(selected.resolved_at)}</div></div>
             <textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Optional acknowledgement or resolution note" className="mt-3 h-20 w-full rounded-[12px] border border-white/[0.08] bg-[#191c28] px-3 py-2 text-[13px] text-white/84 outline-none focus:border-[#b9b7ff]/40" />
-            <div className="mt-3 grid grid-cols-3 gap-2"><button type="button" disabled={selected.status !== "new"} onClick={() => void takeAction("acknowledge")} className={ghostBtn}>Acknowledge</button><button type="button" disabled={selected.status === "resolved"} onClick={() => void takeAction("takeover")} className={ghostBtn}><UserRound size={13} /> Takeover</button><button type="button" disabled={selected.status === "resolved"} onClick={() => void takeAction("resolve")} className={solidBtn}><CheckCircle2 size={13} /> Resolve</button></div>
+            <div className="mt-3 grid grid-cols-3 gap-2"><button type="button" disabled={selected.status !== "new"} onClick={() => void takeAction("acknowledge")} className={ghostBtn}>Acknowledge</button><Link href={`/supervisor/call/${selected.call_id}`} className={ghostBtn}><UserRound size={13} /> Open call</Link><button type="button" disabled={selected.status === "resolved"} onClick={() => void takeAction("resolve")} className={solidBtn}><CheckCircle2 size={13} /> Resolve</button></div>
             <div className="mt-3 max-h-[180px] space-y-2 overflow-y-auto rounded-[11px] border border-white/[0.06] bg-white/[0.02] p-3">{selected.events.length ? selected.events.map((event) => <div key={event.id} className="text-[12px] text-white/62"><span className="font-semibold text-white/80">{event.action}</span> {event.note ? `- ${event.note}` : ""}<div className="mt-1 text-[10px] text-white/35">{formatDate(event.created_at)}</div></div>) : <div className="text-[12px] text-white/48">No supervisor actions have been recorded yet.</div>}</div>
           </> : <div className={empty}>Select an escalation to review its detail.</div>}
         </Card>

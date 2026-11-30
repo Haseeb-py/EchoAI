@@ -1,9 +1,14 @@
 import os
+import csv
+from io import StringIO
+import asyncio
 import json
 import tempfile
 import unittest
+import jwt
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi.testclient import TestClient
 from fastapi import HTTPException
@@ -17,13 +22,22 @@ from app.db.base import Base
 from app.db.session import engine as app_engine
 from app.main import app
 from app.models.campaign import Campaign
-from app.models.operations import Lead
-from app.models.user import User
+from app.models.cognitive import TurnIntelligence
+from app.models.operations import Call, CallState, Lead, PostCallJob
+from app.models.voice_session import VoiceSession
+from app.models.user import AuthSession, User
+from app.models.security import SecurityEvent
+from app.core.time import utcnow
 from app.services.voice_adapter import VoiceProviderError, parse_analysis_response
+from app.services.post_call import process_next_job
 
 
 class OperationalWorkflowTests(unittest.TestCase):
     """Core lifecycle tests run against a disposable SQLite database."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.password_hash = hash_password("test-pass")
 
     def setUp(self):
         handle = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
@@ -33,9 +47,9 @@ class OperationalWorkflowTests(unittest.TestCase):
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(autocommit=False, autoflush=False, bind=self.engine, expire_on_commit=False)
         session = self.Session()
-        self.admin = User(id=str(uuid4()), name="Admin", email="admin@example.com", hashed_password=hash_password("test-pass"), role="admin")
-        self.supervisor = User(id=str(uuid4()), name="Supervisor", email="supervisor@example.com", hashed_password=hash_password("test-pass"), role="supervisor")
-        self.agent = User(id=str(uuid4()), name="Agent", email="agent@example.com", hashed_password=hash_password("test-pass"), role="agent")
+        self.admin = User(id=str(uuid4()), name="Admin", email="admin@example.com", hashed_password=self.password_hash, role="admin")
+        self.supervisor = User(id=str(uuid4()), name="Supervisor", email="supervisor@example.com", hashed_password=self.password_hash, role="supervisor")
+        self.agent = User(id=str(uuid4()), name="Agent", email="agent@example.com", hashed_password=self.password_hash, role="agent")
         self.active_campaign = Campaign(id=str(uuid4()), name="Active Campaign", status="active")
         self.draft_campaign = Campaign(id=str(uuid4()), name="Draft Campaign", status="draft")
         self.lead = Lead(
@@ -106,6 +120,105 @@ class OperationalWorkflowTests(unittest.TestCase):
         second = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})
         self.assertEqual(second.status_code, 409)
         self.assertIn("already has an active call", second.json()["detail"])
+
+    def test_recovery_is_single_use_and_revokes_sessions(self):
+        app.dependency_overrides.pop(get_current_user)
+        credentials = {"email": self.agent.email, "password": "test-pass"}
+        def headers(password):
+            login = self.client.post("/api/auth/login", json={**credentials, "password": password})
+            self.assertEqual(login.status_code, 200, login.text)
+            return {"Authorization": f"Bearer {login.json()['access_token']}"}
+        first = headers("test-pass")
+        self.assertEqual(self.client.get("/api/auth/session", headers=first).status_code, 204)
+        with self.Session() as db:
+            db.query(AuthSession).filter_by(user_id=self.agent.id).update({"last_activity_at": utcnow() - timedelta(minutes=31)})
+            db.commit()
+        self.assertEqual(self.client.post("/api/auth/activity", headers=first).status_code, 401)
+        old = headers("test-pass")
+        issued = self.client.post(f"/api/admin/users/{self.agent.id}/reset-password")
+        self.assertEqual(issued.status_code, 200, issued.text)
+        recovery = {"email": self.agent.email, "password": "new-recovered-password", "code": issued.json()["recovery_code"]}
+        self.assertEqual(self.client.post("/api/auth/recover", json=recovery).status_code, 204)
+        self.assertEqual(self.client.post("/api/auth/recover", json=recovery).status_code, 400)
+        self.assertEqual(self.client.get("/api/auth/session", headers=old).status_code, 401)
+        fresh = headers(recovery["password"])
+        self.assertEqual(self.client.post("/api/auth/logout", headers=fresh).status_code, 204)
+        self.assertEqual(self.client.get("/api/auth/session", headers=fresh).status_code, 401)
+
+    def test_failed_login_locks_account(self):
+        for _ in range(5):
+            failed = self.client.post("/api/auth/login", json={"email": self.agent.email, "password": "wrong-password"})
+            self.assertEqual(failed.status_code, 401)
+        blocked = self.client.post("/api/auth/login", json={"email": self.agent.email, "password": "test-pass"})
+        self.assertEqual(blocked.status_code, 403)
+
+    def test_csv_uses_filters_neutralizes_cells_and_audits_admin(self):
+        with self.Session() as db:
+            db.get(Lead, self.lead.id).name = "  =untrusted-customer-field"
+            db.commit()
+        created = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})
+        self.assertEqual(created.status_code, 201)
+        day = utcnow().date().isoformat()
+        report = self.client.get("/api/admin/reports/calls.csv", params={"campaign_id": self.active_campaign.id, "start": day, "end": day})
+        self.assertEqual(report.status_code, 200)
+        rows = list(csv.DictReader(StringIO(report.text)))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["lead_name"], "'  =untrusted-customer-field")
+        empty = self.client.get("/api/admin/reports/calls.csv", params={"campaign_id": self.draft_campaign.id})
+        self.assertFalse(list(csv.DictReader(StringIO(empty.text))))
+        with self.Session() as db:
+            self.assertEqual(db.query(SecurityEvent).filter_by(actor_id=self.admin.id, event="Call history export").count(), 2)
+        self.current_user = self.agent
+        self.assertEqual(self.client.get("/api/admin/reports/calls.csv").status_code, 403)
+
+    def test_contact_opt_out_blocks_duplicate_lead_but_refusal_does_not(self):
+        first = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})
+        self.assertEqual(first.status_code, 201)
+        call_id = first.json()["id"]
+        def customer(sequence, transcript):
+            return self.client.post(f"/api/calls/{call_id}/turns", json={
+                "campaign_id": self.active_campaign.id, "sequence": sequence, "speaker": "customer", "transcript": transcript,
+            })
+        self.assertEqual(customer(0, "No thanks, I am not interested.").status_code, 200)
+        with self.Session() as db:
+            self.assertIsNone(db.get(Lead, self.lead.id).suppressed_at)
+        self.assertEqual(customer(1, "Please don't call me again.").status_code, 200)
+        with self.Session() as db:
+            self.assertIsNotNone(db.get(Lead, self.lead.id).suppressed_at)
+            duplicate = str(uuid4())
+            db.add(Lead(id=duplicate, campaign_id=self.active_campaign.id, name="Duplicate", contact="LEAD@example.com"))
+            db.commit()
+        denied = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": duplicate})
+        self.assertEqual(denied.status_code, 409)
+        self.assertIn("opted out", denied.json()["detail"])
+
+    def test_invalid_or_unauthorized_audio_never_reaches_transcription(self):
+        created = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})
+        self.assertEqual(created.status_code, 201)
+        url = f"/api/voice/calls/{created.json()['id']}/audio-turn"
+        values = {"campaign_id": self.active_campaign.id, "sequence": "0"}
+        with patch("app.api.routes.voice.transcribe_audio", new_callable=AsyncMock) as provider:
+            self.current_user = self.supervisor
+            denied = self.client.post(url, data=values, files={"audio": ("fixture.webm", b"fixture", "audio/webm")})
+            self.assertEqual(denied.status_code, 403)
+            self.current_user = self.admin
+            invalid = self.client.post(url, data=values, files={"audio": ("fixture.txt", b"fixture", "text/plain")})
+            self.assertEqual(invalid.status_code, 415)
+            provider.assert_not_awaited()
+
+    def test_browser_login_sets_httponly_cookie_without_exposing_bearer_token(self):
+        app.dependency_overrides.pop(get_current_user)
+        headers = {"x-echoai-browser": "1"}
+        login = self.client.post("/api/auth/login", json={"email": self.agent.email, "password": "test-pass"}, headers=headers)
+        self.assertEqual(login.status_code, 200, login.text)
+        self.assertNotIn("access_token", login.json())
+        self.assertIn("HttpOnly", login.headers["set-cookie"])
+        self.assertIn("SameSite=strict", login.headers["set-cookie"])
+        self.assertEqual(self.client.get("/api/auth/session").status_code, 401)
+        self.assertEqual(self.client.get("/api/auth/session", headers=headers).status_code, 204)
+        self.assertEqual(self.client.post("/api/auth/activity", headers=headers).status_code, 204)
+        self.assertEqual(self.client.post("/api/auth/logout", headers=headers).status_code, 204)
+        self.assertEqual(self.client.get("/api/auth/session", headers=headers).status_code, 401)
 
     def test_campaign_history_cannot_be_deleted(self):
         response = self.client.delete(f"/api/admin/campaigns/{self.active_campaign.id}")
@@ -283,6 +396,10 @@ class OperationalWorkflowTests(unittest.TestCase):
         created = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})
         self.assertEqual(created.status_code, 201)
         call_id = created.json()["id"]
+        with self.Session() as db:
+            db.add(VoiceSession(id=str(uuid4()), call_id=call_id, room_name="local-test-room",
+                                participant_identity="local-agent", status="active"))
+            db.commit()
 
         completed_campaign = self.client.post(f"/api/admin/campaigns/{self.active_campaign.id}/complete")
         self.assertEqual(completed_campaign.status_code, 200)
@@ -293,6 +410,27 @@ class OperationalWorkflowTests(unittest.TestCase):
         self.assertEqual(call.json()["status"], "stopped")
         self.assertEqual(call.json()["outcome"], "campaign_ended")
         self.assertTrue(call.json()["completed_at"])
+        history = self.client.get("/api/calls", params={"status_filter": "terminal"})
+        self.assertEqual(history.status_code, 200)
+        self.assertIn(call_id, [item["id"] for item in history.json()])
+        with self.Session() as db:
+            self.assertEqual(db.get(PostCallJob, call_id).stop_media, 1)
+            self.assertEqual(db.query(VoiceSession).filter_by(call_id=call_id).one().status, "ending")
+        with patch("app.services.post_call.settings") as settings, patch(
+            "app.services.post_call.httpx.AsyncClient"
+        ) as http_client, patch(
+            "app.services.post_call.analyze_terminal_call", new_callable=AsyncMock, return_value={"analysis_status": "ready"}
+        ) as analysis:
+            settings.voice_worker_url = "http://isolated-worker.invalid"
+            settings.voice_worker_secret = "test-secret"
+            worker = http_client.return_value.__aenter__.return_value
+            worker.post.return_value = MagicMock(status_code=204)
+            self.assertTrue(asyncio.run(process_next_job(self.Session)))
+            self.assertTrue(worker.post.call_args.args[0].endswith(f"/{call_id}/end"))
+            analysis.assert_awaited_once()
+        with self.Session() as db:
+            self.assertIsNone(db.get(PostCallJob, call_id))
+            self.assertEqual(db.query(VoiceSession).filter_by(call_id=call_id).one().status, "ended")
 
         turn = self.client.post(
             f"/api/calls/{call_id}/turns",
@@ -431,6 +569,221 @@ class OperationalWorkflowTests(unittest.TestCase):
         self.assertEqual(leads.status_code, 200)
         self.assertTrue(any(lead["id"] == created.json()["id"] for lead in leads.json()))
 
+    def test_module8_directory_filters_and_lifecycle(self):
+        with self.Session() as session:
+            session.get(Lead, self.lead.id).contact = "+92 (300) 123-4567"
+            other = Lead(id=str(uuid4()), name="Unassigned prospect", campaign_id=self.active_campaign.id)
+            session.add(other)
+            session.commit()
+        self.current_user = self.agent
+        root = "/api/crm/leads"
+        path = f"{root}/{self.lead.id}"
+        self.assertEqual(self.client.get(root, params={"q": "3001234567"}).json()["total"], 1)
+        self.assertEqual(self.client.get(root, params={"q": "Unassigned"}).json()["total"], 0)
+        self.assertEqual(self.client.get(root, params={"q": "%"}).json()["total"], 0)
+        self.assertEqual(self.client.get(root, params={"temperature": "unscored"}).json()["total"], 1)
+        self.assertEqual(self.client.put(path + "/status", json={"status": "invented"}).status_code, 422)
+        self.assertEqual(self.client.put(path + "/status", json={"status": "qualified"}).status_code, 200)
+        self.assertEqual(self.client.put(path + "/status", json={"status": "new"}).status_code, 409)
+        events = self.client.get(path).json()["events"]
+        self.assertEqual((events[0]["actor_id"], events[0]["previous_value"], events[0]["next_value"]),
+                         (self.agent.id, "new", "qualified"))
+        self.assertEqual(self.client.put(f"/api/agent/leads/{self.lead.id}", json={"assigned_agent_id": None}).status_code, 403)
+        self.current_user = self.admin
+        first = self.client.get(root, params={"page_size": 1}).json()
+        second = self.client.get(root, params={"page_size": 1, "page": 2}).json()
+        self.assertEqual(first["total"], 2)
+        self.assertNotEqual(first["items"][0]["id"], second["items"][0]["id"])
+
+    def test_module8_disconnect_queues_and_persists_crm_analysis_once(self):
+        self.current_user = self.agent
+        call = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id}).json()
+        call_id = call["id"]
+        self.assertEqual(self.client.post(f"/api/calls/{call_id}/turns", json={
+            "campaign_id": self.active_campaign.id, "sequence": 0, "speaker": "customer",
+            "transcript": "Send the proposal to disconnected@example.com.",
+        }).status_code, 200)
+        with self.Session() as db:
+            db.add(VoiceSession(id=str(uuid4()), call_id=call_id, room_name="fixture",
+                                participant_identity="current-agent", status="active"))
+            db.commit()
+        callback = f"/api/voice/sessions/internal/{call_id}/disconnected"
+        header = {"X-EchoAI-Voice-Secret": "fixture-secret"}
+        with patch("app.api.routes.voice_sessions.settings", voice_worker_settings := MagicMock()):
+            voice_worker_settings.voice_worker_secret = "fixture-secret"
+            self.assertEqual(self.client.post(callback, json={"participant_identity": "current-agent"}).status_code, 401)
+            self.assertEqual(self.client.post(callback, json={"participant_identity": "old-agent"}, headers=header).status_code, 409)
+            for _ in range(2):
+                self.assertEqual(self.client.post(callback, json={"participant_identity": "current-agent"}, headers=header).status_code, 200)
+        path = f"/api/crm/leads/{self.lead.id}"
+        self.assertTrue(self.client.get(path).json()["calls"][0]["analysis_pending"])
+        with self.Session() as db:
+            self.assertEqual(db.query(PostCallJob).count(), 1)
+        result = {"summary": "Customer requested a proposal.", "outcome": "follow_up",
+                  "key_points": ["Proposal"], "next_actions": ["Send the proposal"],
+                  "follow_up_recommendation": "Send the proposal."}
+        with patch("app.services.post_call.analyze_call", new_callable=AsyncMock, return_value=result) as analyzer:
+            self.assertTrue(asyncio.run(process_next_job(self.Session)))
+            self.assertFalse(asyncio.run(process_next_job(self.Session)))
+            analyzer.assert_awaited_once()
+            self.assertIn("disconnected@example.com", analyzer.call_args.args[0])
+        lead = self.client.get(path).json()
+        self.assertEqual(lead["summary"], result["summary"])
+        interaction = lead["calls"][0]
+        self.assertEqual(interaction["status"], "disconnected")
+        self.assertFalse(interaction["analysis_pending"])
+        self.assertEqual(interaction["facts"]["contact_details"], ["disconnected@example.com"])
+        self.assertEqual(interaction["next_actions"], result["next_actions"])
+        self.assertEqual(len(lead["follow_ups"]), 1)
+
+    def test_module8_analysis_follow_up_due_and_reassignment(self):
+        self.current_user = self.agent
+        call = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id}).json()
+        call_id = call["id"]
+        text = "Email me at fixture@example.com. We need reporting."
+        self.assertEqual(self.client.post(f"/api/calls/{call_id}/turns", json={
+            "campaign_id": self.active_campaign.id, "sequence": 0, "speaker": "customer", "transcript": text,
+        }).status_code, 200)
+        path = f"/api/crm/leads/{self.lead.id}"
+        analysis = {"summary": "Customer requested reporting.", "outcome": "follow_up",
+                    "key_points": ["Reporting"], "next_actions": ["Email details"],
+                    "extracted_lead_details": {"stated_needs": ["Reporting"]},
+                    "follow_up_recommendation": "Email the reporting details."}
+        with patch("app.api.routes.voice.analyze_call", new_callable=AsyncMock, return_value=analysis) as provider:
+            self.assertEqual(self.client.post(f"/api/voice/calls/{call_id}/complete-analysis").status_code, 200)
+            self.assertEqual(self.client.post(f"/api/voice/calls/{call_id}/complete-analysis").status_code, 200)
+            provider.assert_awaited_once()
+        lead = self.client.get(path).json()
+        self.assertEqual(lead["summary"], analysis["summary"])
+        self.assertEqual(lead["calls"][0]["facts"]["contact_details"], ["fixture@example.com"])
+        self.assertEqual(lead["calls"][0]["next_actions"], ["Email details"])
+        self.assertEqual(len(lead["follow_ups"]), 1)
+        task = lead["follow_ups"][0]
+        self.assertEqual(task["source_call_id"], call_id)
+        self.assertEqual(task["owner_id"], self.agent.id)
+        self.assertIsNone(task["due_at"])
+        self.assertFalse(task["due"])
+        self.assertEqual(self.client.get("/api/crm/reminders").json()["total"], 0)
+        self.assertIsNotNone(self.client.get(f"/api/leads/{self.lead.id}/score").json()["current"])
+        task_path = f"{path}/follow-ups/{task['id']}"
+        self.assertEqual(self.client.put(task_path, json={"due_at": "2000-01-01T10:00:00Z", "note": task["note"]}).status_code, 422)
+        due_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        schedule = self.client.put(task_path, json={"due_at": due_at.isoformat(), "note": task["note"], "priority": "high"})
+        self.assertEqual(schedule.status_code, 200, schedule.text)
+        self.assertFalse(schedule.json()["due"])
+        with self.Session() as session:
+            replacement = User(id=str(uuid4()), name="Replacement", email="replacement@example.com",
+                               hashed_password=self.agent.hashed_password, role="agent")
+            session.add(replacement)
+            session.commit()
+        self.current_user = self.admin
+        updated = self.client.put(f"/api/admin/leads/{self.lead.id}", json={"assigned_agent_id": replacement.id})
+        self.assertEqual(updated.status_code, 200)
+        self.current_user = self.agent
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(self.client.get(f"{path}/calls/{call_id}").status_code, 403)
+        self.assertEqual(self.client.put(task_path + "/status", json={"status": "completed"}).status_code, 403)
+        with patch("app.api.routes.crm.utcnow", return_value=due_at.replace(tzinfo=None)):
+            self.assertEqual(self.client.get("/api/crm/reminders").json()["total"], 0)
+            self.current_user = replacement
+            due = self.client.get("/api/crm/reminders").json()
+            self.assertEqual(due["items"][0]["id"], task["id"])
+            self.assertEqual(due["items"][0]["owner_id"], replacement.id)
+            transcript = self.client.get(f"{path}/calls/{call_id}").json()
+            self.assertEqual(transcript["turns"][0]["transcript"], text)
+            self.assertIsInstance(transcript["turns"][0]["sentiment_score"], float)
+            done = self.client.put(task_path + "/status", json={"status": "completed"}).json()
+            self.assertEqual(done["completed_by"], replacement.id)
+            self.assertEqual(self.client.get("/api/crm/reminders").json()["total"], 0)
+            self.assertEqual(self.client.get(path).json()["follow_ups"][0]["status"], "completed")
+            self.assertEqual(self.client.put(task_path + "/status", json={"status": "cancelled"}).status_code, 409)
+
+    def test_module7_snapshot_history_and_read_only_score(self):
+        path = f"/api/leads/{self.lead.id}/score"
+        self.current_user = self.agent
+        self.assertIsNone(self.client.get(path).json()["current"])
+        self.assertEqual(self.client.post(path + "/recalculate", json={}).status_code, 409)
+        self.assertEqual(self.client.put(f"/api/agent/leads/{self.lead.id}", json={"score": 99}).status_code, 422)
+        call = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id}).json()
+        finished = self.client.post(f"/api/calls/{call['id']}/complete", json={"outcome": "converted"})
+        self.assertEqual(finished.status_code, 200, finished.text)
+        score = self.client.get(path).json()["current"]
+        self.assertEqual(score["score"], 65)
+        self.assertEqual(score["call_id"], call["id"])
+        self.assertEqual(score["source"], "call_finished")
+        self.assertEqual(self.client.get(f"/api/agent/leads/{self.lead.id}").json()["score"], 65)
+        self.current_user = self.supervisor
+        recalculated = self.client.post(path + "/recalculate", json={}).json()
+        self.assertEqual(recalculated["current"]["actor_id"], self.supervisor.id)
+        self.assertEqual(recalculated["current"]["source"], "requested")
+        self.assertEqual(len(recalculated["history"]), 2)
+        with self.Session() as session:
+            session.get(Lead, self.lead.id).assigned_agent_id = None
+            session.commit()
+        self.current_user = self.agent
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(self.client.post(path + "/recalculate", json={}).status_code, 403)
+
+    def test_module7_sentiment_proportions_use_all_filtered_calls(self):
+        with self.Session() as session:
+            for index, (day, scores) in enumerate([
+                (1, [0.4, 0.6]), (1, [0.2]), (1, [0]), (1, [-0.2]), (2, []),
+            ]):
+                call_id = f"sentiment-fixture-{index}"
+                session.add(Call(id=call_id, campaign_id=self.active_campaign.id,
+                                 started_at=datetime(2026, 1, day)))
+                for turn, score in enumerate(scores):
+                    session.add(TurnIntelligence(id=str(uuid4()), call_id=call_id,
+                                                 call_turn_id=f"{call_id}-{turn}", sentiment_score=score))
+            session.add(Call(id="other-campaign-call", campaign_id=self.draft_campaign.id,
+                             started_at=datetime(2026, 1, 1)))
+            session.commit()
+
+        params = {"start": "2026-01-01", "end": "2026-01-03", "campaign_id": self.active_campaign.id}
+        response = self.client.get("/api/analytics/overview", params=params)
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(data["sentiment"], {"positive": 2, "neutral": 1, "negative": 1, "unknown": 1})
+        self.assertEqual(data["sentiment_shares"], {"positive": 40, "neutral": 20, "negative": 20, "unknown": 20})
+        self.assertEqual(data["trend"][0]["sentiment_shares"],
+                         {"positive": 50, "neutral": 25, "negative": 25, "unknown": 0})
+        self.assertEqual(data["trend"][1]["sentiment_shares"],
+                         {"positive": 0, "neutral": 0, "negative": 0, "unknown": 100})
+        self.assertEqual(data["trend"][2]["sentiment_shares"], dict.fromkeys(data["sentiment"]))
+        params["start"] = "2026-01-03"
+        self.assertEqual(self.client.get("/api/analytics/overview", params=params).json()["sentiment_shares"],
+                         dict.fromkeys(data["sentiment"]))
+
+    def test_module7_filtered_analytics_uses_persisted_calls_and_role_scope(self):
+        self.current_user = self.agent
+        call = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id}).json()
+        turn = self.client.post(f"/api/calls/{call['id']}/turns", json={
+            "campaign_id": self.active_campaign.id, "sequence": 0, "speaker": "customer",
+            "transcript": "This is too expensive.",
+        })
+        self.assertEqual(turn.status_code, 200, turn.text)
+        self.assertEqual(self.client.post(f"/api/calls/{call['id']}/complete", json={"outcome": "won"}).status_code, 200)
+        path = "/api/analytics/overview"
+        self.assertEqual(self.client.get(path).status_code, 403)
+        day = self.client.get(f"/api/calls/{call['id']}").json()["started_at"][:10]
+        for actor in (self.admin, self.supervisor):
+            self.current_user = actor
+            response = self.client.get(path, params={"start": day, "end": day, "campaign_id": self.active_campaign.id})
+            self.assertEqual(response.status_code, 200, response.text)
+            data = response.json()
+            self.assertEqual(data["summary"]["calls"], 1)
+            self.assertEqual(data["summary"]["conversion_rate"], 100.0)
+            self.assertEqual(data["trend"][0]["calls"], 1)
+            self.assertEqual(sum(data["sentiment"].values()), 1)
+            self.assertEqual({item["stage"]: item["leads"] for item in data["funnel"]}["Converted"], 1)
+            self.assertEqual(data["objections"][0]["category"], "price_budget")
+            self.assertEqual(data["objections"][0]["success_rate"], 100.0)
+            self.assertEqual(data["agents"][0]["id"], self.agent.id)
+            self.assertIsNotNone(data["agents"][0]["average_lead_score"])
+        self.assertEqual(self.client.get(path, params={"end": "2001-01-01"}).json()["summary"]["calls"], 0)
+        self.assertEqual(self.client.get(path, params={"campaign_id": self.draft_campaign.id}).json()["summary"]["calls"], 0)
+        self.assertEqual(self.client.get(path, params={"start": "2026-02-01", "end": "2026-01-01"}).status_code, 422)
+
     def test_lead_assignment_rejects_inactive_agents(self):
         self.client.put(f"/api/admin/users/{self.agent.id}", json={"status": "inactive"})
         rejected = self.client.post("/api/admin/leads", json={
@@ -541,6 +894,73 @@ class OperationalWorkflowTests(unittest.TestCase):
         alerts = self.client.get("/api/supervisor/alerts")
         self.assertEqual(alerts.status_code, 200)
         self.assertEqual(alerts.json()[0]["events"][0]["action"], "manual_request")
+
+    def test_takeover_only_assigns_ownership_after_worker_confirms_join(self):
+        self.current_user = self.agent
+        call = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})
+        self.assertEqual(call.status_code, 201)
+        call_id = call.json()["id"]
+        alert = self.client.post(f"/api/calls/{call_id}/escalate", json={"note": "Customer requested a supervisor."})
+        self.assertEqual(alert.status_code, 200)
+        session = self.Session()
+        session.add(VoiceSession(
+            id=str(uuid4()), call_id=call_id, room_name=f"echoai-call-{call_id}",
+            participant_identity="echoai-agent-test", status="active",
+        ))
+        session.commit(); session.close()
+
+        self.current_user = self.supervisor
+        worker = MagicMock(); worker.raise_for_status.return_value = None
+        with patch("app.api.routes.voice_sessions.settings") as settings, patch(
+            "app.api.routes.voice_sessions.httpx.post", return_value=worker
+        ) as post:
+            settings.voice_worker_url = "http://isolated-worker.invalid"
+            taken = self.client.post(f"/api/supervisor/alerts/{alert.json()['id']}/takeover", json={"note": "Taking over live audio."})
+            self.assertEqual(taken.status_code, 200)
+            self.assertTrue(taken.json()["takeover_requested"])
+            post.assert_not_called()
+            with self.Session() as db:
+                state = db.query(CallState).filter_by(call_id=call_id).one()
+                self.assertIsNone(state.takeover_actor_id)
+                self.assertEqual(state.takeover_pending_actor_id, self.supervisor.id)
+            import httpx
+            post.side_effect = httpx.ConnectError("simulated worker outage")
+            rejected = self.client.post(f"/api/voice/sessions/{call_id}/takeover/confirm")
+            self.assertEqual(rejected.status_code, 503)
+            with self.Session() as db:
+                self.assertIsNone(db.query(CallState).filter_by(call_id=call_id).one().takeover_actor_id)
+            post.side_effect = None
+            confirmed = self.client.post(f"/api/voice/sessions/{call_id}/takeover/confirm")
+            self.assertEqual(confirmed.status_code, 200, confirmed.text)
+            self.assertTrue(post.call_args.args[0].endswith(f"/api/internal/sessions/{call_id}/takeover"))
+        state_session = self.Session()
+        state = state_session.query(CallState).filter(CallState.call_id == call_id).first()
+        self.assertEqual(state.takeover_actor_id, self.supervisor.id)
+        self.assertTrue(state.takeover_participant_identity.startswith(f"echoai-supervisor-{self.supervisor.id}"))
+        state_session.close()
+
+    def test_supervisor_observer_receives_listen_only_session_for_active_call(self):
+        """Simulate the browser's monitor request without requiring a LiveKit server."""
+        self.current_user = self.agent
+        created = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})
+        self.assertEqual(created.status_code, 201)
+        call_id = created.json()["id"]
+        session = self.Session()
+        session.add(VoiceSession(id=str(uuid4()), call_id=call_id, room_name=f"echoai-call-{call_id}", participant_identity="echoai-agent-test", status="active"))
+        session.commit(); session.close()
+
+        self.current_user = self.supervisor
+        with patch("app.api.routes.voice_sessions.settings") as settings:
+            settings.livekit_url = "wss://simulated-livekit.example"
+            settings.livekit_api_key = "test-key"
+            settings.livekit_api_secret = "test-secret-with-at-least-thirty-two-bytes"
+            observed = self.client.post(f"/api/voice/sessions/{call_id}/observe", json={})
+        self.assertEqual(observed.status_code, 200)
+        self.assertEqual(observed.json()["room_name"], f"echoai-call-{call_id}")
+        self.assertTrue(observed.json()["participant_identity"].startswith(f"echoai-observer-{self.supervisor.id}"))
+        self.assertTrue(observed.json()["participant_token"])
+        claims = jwt.decode(observed.json()["participant_token"], "test-secret-with-at-least-thirty-two-bytes", algorithms=["HS256"], options={"verify_aud": False})
+        self.assertFalse(claims["video"]["canPublish"])
 
     def test_call_controls_and_supervisor_whispers_are_persisted(self):
         self.current_user = self.agent

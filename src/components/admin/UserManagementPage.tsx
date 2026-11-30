@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Clock3,
@@ -19,7 +19,7 @@ import { AdminHeader, AdminSidebar } from "@/components/admin/AdminNavigation";
 import { AdminFormField, AdminMessage, AdminStatCard } from "@/components/admin/AdminScreenShell";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card } from "@/components/ui/ui-components";
-import { getStoredAuthToken } from "@/lib/auth";
+import { authRequestHeaders, getStoredAuthToken } from "@/lib/auth";
 
 type TeamUser = {
   id: string;
@@ -73,11 +73,7 @@ export default function UserManagementPage() {
   const supervisorCount = users.filter((user) => user.role === "Supervisor").length;
   const agentCount = users.filter((user) => user.role === "Agent").length;
 
-  useEffect(() => {
-    void loadUsers();
-  }, []);
-
-  async function loadUsers() {
+  const loadUsers = useCallback(async () => {
     const token = getStoredAuthToken();
     if (!token) {
       setMessage("Login as admin to load users.");
@@ -88,7 +84,7 @@ export default function UserManagementPage() {
       setLoading(true);
       const response = await fetch("/api/admin/users", {
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...authRequestHeaders(token),
         },
       });
 
@@ -104,7 +100,11 @@ export default function UserManagementPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
 
   async function createUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -135,7 +135,7 @@ export default function UserManagementPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...authRequestHeaders(token),
         },
         body: JSON.stringify({
           name: cleanName,
@@ -174,7 +174,7 @@ export default function UserManagementPage() {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...authRequestHeaders(token),
         },
         body: JSON.stringify({ status: status.toLowerCase() }),
       });
@@ -219,7 +219,7 @@ export default function UserManagementPage() {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...authRequestHeaders(token),
         },
         body: JSON.stringify({ role: nextRole }),
       });
@@ -250,7 +250,7 @@ export default function UserManagementPage() {
       const response = await fetch(`/api/admin/users/${user.id}/reset-password`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...authRequestHeaders(token),
         },
       });
 
@@ -259,9 +259,9 @@ export default function UserManagementPage() {
         return;
       }
 
-      const data = (await response.json()) as { temporary_password: string };
+      const data = (await response.json()) as { recovery_code: string; expires_in_minutes: number };
       setOpenMenuId(null);
-      setMessage(`Temporary password for ${user.email}: ${data.temporary_password}`);
+      setMessage(`Recovery code for ${user.email}, valid for ${data.expires_in_minutes} minutes: ${data.recovery_code}`);
     } catch {
       setMessage("Unable to reset password. Please confirm the backend is running.");
     }

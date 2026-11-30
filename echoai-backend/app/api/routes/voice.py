@@ -1,51 +1,25 @@
 """Temporary browser microphone bridge for Deepgram STT/TTS and Groq replies."""
 
-from datetime import datetime
+import httpx
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
-from app.api.routes.operations import _analysis_prompt, _require_call_write_access, ingest_turn
-from app.models.operations import Call, CallTurn, Lead
-from app.schemas.operations import CallComplete, TurnCreate, VoiceTextTurn
+from app.api.routes.operations import _require_call_finish_access, _require_call_write_access, ingest_turn
+from app.models.operations import Call, CallState, CallTurn
+from app.schemas.operations import TurnCreate, VoiceTextTurn
 from app.services.voice_adapter import VoiceProviderError, analyze_call, generate_reply, synthesize_audio, transcribe_audio
 from app.core.time import utcnow
 from app.core.config import settings
 from app.models.voice_session import VoiceSession
-from app.services.cognitive_intelligence import aggregate_call_experience
-from app.services.sales_intelligence import aggregate_call_sales_intelligence
-import httpx
+from app.services.lead_scoring import refresh_lead_score
+from app.services.lead_scoring import TERMINAL
+from app.services.crm import read_analysis
+from app.services.post_call import analyze_terminal_call, has_analysis
 
 router = APIRouter(prefix="/voice")
-
-
-def _has_post_call_analysis(call: Call) -> bool:
-    try:
-        analysis = __import__("json").loads(call.analysis_json or "{}")
-    except (TypeError, ValueError):
-        return False
-    return isinstance(analysis, dict) and bool(analysis.get("summary"))
-
-
-def _fallback_analysis_from_cognitive(db: Session, call: Call) -> dict:
-    """Keep terminal records useful when external narrative analysis is down."""
-    experience = aggregate_call_experience(db, call)
-    aggregate_call_sales_intelligence(db, call)
-    return {
-        "summary": "Call completed; automated narrative analysis was unavailable.",
-        "analysis_status": "unavailable",
-        "start_sentiment": experience.start_sentiment,
-        "end_sentiment": experience.end_sentiment,
-        "overall_sentiment": experience.overall_sentiment,
-        "intent": experience.primary_intent,
-        "outcome": "completed",
-        "toxic_language": [],
-        "objections": [],
-        "extracted_lead_details": {"contact_details": [], "stated_needs": [], "timeline": "", "budget_context": "", "decision_maker_context": ""},
-        "follow_up_recommendation": "",
-    }
 
 
 async def _process_customer_turn(call_id: str, campaign_id: str, sequence: int, transcript: str, db: Session, user) -> dict:
@@ -80,7 +54,25 @@ async def audio_turn(
     user=Depends(get_current_user),
 ):
     try:
-        transcript = await transcribe_audio(await audio.read(), audio.content_type or "audio/webm")
+        call = db.get(Call, call_id)
+        if not call or call.status != "active" or call.campaign_id != campaign_id:
+            raise HTTPException(404, "Active call not found")
+        _require_call_write_access(call, user)
+        state = db.get(CallState, call_id)
+        if state and (state.is_held or state.takeover_actor_id):
+            raise HTTPException(409, "The call is held or owned by a supervisor")
+        if db.query(CallTurn.id).filter_by(call_id=call_id, sequence=sequence).first():
+            raise HTTPException(409, "A turn with this sequence has already been recorded")
+        content_type = (audio.content_type or "").split(";", 1)[0].strip().lower()
+        if content_type not in {"audio/webm", "audio/ogg", "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4"}:
+            raise HTTPException(415, "Unsupported audio format")
+        limit = 8 * 1024 * 1024
+        data = await audio.read(limit + 1)
+        if len(data) > limit:
+            raise HTTPException(413, "Audio upload exceeds 8 MiB")
+        if not data:
+            raise HTTPException(422, "Audio upload is empty")
+        transcript = await transcribe_audio(data, content_type)
         if not transcript:
             raise HTTPException(status_code=422, detail="No speech was detected in the uploaded audio")
         return await _process_customer_turn(call_id, campaign_id, sequence, transcript, db, user)
@@ -93,13 +85,11 @@ async def complete_analysis(call_id: str, db: Session = Depends(get_db), user=De
     call = db.query(Call).filter(Call.id == call_id).first()
     if not call:
         raise HTTPException(status_code=404, detail="Call not found")
-    _require_call_write_access(call, user)
-    if call.status == "completed" and _has_post_call_analysis(call):
-        return {"id": call.id, "status": call.status, "analysis": __import__("json").loads(call.analysis_json or "{}")}
-    if call.status not in {"active", "completed"}:
-        raise HTTPException(status_code=409, detail="Only active or completed calls can be analyzed")
-    turns = db.query(CallTurn).filter(CallTurn.call_id == call_id).order_by(CallTurn.sequence).all()
-    transcript = [{"speaker": turn.speaker, "transcript": turn.transcript} for turn in turns]
+    _require_call_finish_access(db, call, user)
+    if call.status != "active" and call.status not in TERMINAL:
+        raise HTTPException(status_code=409, detail="This call cannot be analyzed")
+    if has_analysis(call):
+        return {"id": call.id, "status": call.status, "analysis": read_analysis(call)}
     # Terminal database state is authoritative and must not depend on Groq,
     # LiveKit, or worker cleanup succeeding afterwards.
     if call.status == "active":
@@ -109,30 +99,9 @@ async def complete_analysis(call_id: str, db: Session = Depends(get_db), user=De
         if session:
             session.status = "ended"
             session.ended_at = call.completed_at
+        refresh_lead_score(db, call.lead_id, finished_call_id=call.id, actor_id=user.id)
         db.commit()
-    try:
-        analysis = await analyze_call(_analysis_prompt(call_id, transcript))
-    except (VoiceProviderError, httpx.HTTPError):
-        # Analysis is optional post-call enrichment. A provider outage must not
-        # leave the call active and prevent the agent starting the next call.
-        analysis = _fallback_analysis_from_cognitive(db, call)
-    payload = CallComplete(
-        outcome=str(analysis.get("outcome", "completed")), summary=str(analysis.get("summary", "")),
-        analysis=analysis, follow_up_recommendation=str(analysis.get("follow_up_recommendation", "")),
-    )
-    call.outcome = payload.outcome
-    call.summary = payload.summary
-    import json
-    call.analysis_json = json.dumps(payload.analysis)
-    call.follow_up_recommendation = payload.follow_up_recommendation
-    if call.lead_id:
-        lead = db.query(Lead).filter(Lead.id == call.lead_id).first()
-        if lead:
-            lead.summary = payload.summary
-            lead.status = "converted" if payload.outcome.lower() in {"converted", "conversion", "won"} else "follow_up"
-    db.commit()
-    aggregate_call_experience(db, call)
-    aggregate_call_sales_intelligence(db, call)
+    analysis = await analyze_terminal_call(db, call, user.id, analyzer=analyze_call)
     # Cleanup is best effort only; terminal state was already committed above.
     if settings.voice_worker_url:
         try:

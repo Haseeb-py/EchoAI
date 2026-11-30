@@ -49,6 +49,7 @@ class VoiceUiController:
         self._status_task: asyncio.Task[None] | None = None
         self._event_queues: set[asyncio.Queue[dict[str, Any]]] = set()
         self._event_log: list[dict[str, Any]] = []
+        self.event_stream_id = str(uuid4())
         self._next_event_id = 1
         self._tts_started_turns: set[tuple[str | None, int | None]] = set()
         self._generated_responses: dict[tuple[str | None, int], GeneratedResponseEvent] = {}
@@ -62,6 +63,9 @@ class VoiceUiController:
         self._browser_credentials_payload: dict[str, str] | None = None
         self._opening_instruction = opening_instruction
         self._opening_started = opening_delivered
+        self._supervisor_takeover = False
+        self._held = False
+        self._muted = False
         self._wire_events()
         if persona_config:
             self.persona_manager.register_persona(PersonaConfig.from_dict(persona_config))
@@ -134,6 +138,9 @@ class VoiceUiController:
             "speaking": speaking,
             "call_id": status.call_id,
             "room_name": status.room_name,
+            "supervisor_takeover": self._supervisor_takeover,
+            "held": self._held,
+            "muted": self._muted,
             "persona": {
                 "id": persona.id,
                 "name": persona.display_name,
@@ -160,6 +167,8 @@ class VoiceUiController:
 
             credentials = self._browser_credentials_payload or self.browser_credentials()
             self._app.audio_transport.input_participant_identity = self._browser_identity
+            if self._call_id:
+                self._app.audio_transport.customer_participant_identity = f"echoai-customer-{self._call_id}"
             self._publish("lifecycle", {"state": "starting"})
             self._publish_status()
             try:
@@ -274,6 +283,56 @@ class VoiceUiController:
                 self._publish_status()
             return self.snapshot()
 
+    async def begin_supervisor_takeover(self, participant_identity: str) -> dict[str, Any]:
+        """Stop AI speech and retain the independent customer audio leg."""
+        async with self._lock:
+            if not self._running:
+                raise RuntimeError("Voice call is not running")
+            if self._supervisor_takeover:
+                if self._takeover_identity != participant_identity:
+                    raise RuntimeError("A different supervisor already owns the worker")
+                return self.snapshot()
+            self._takeover_identity = participant_identity
+            transport = self._app.audio_transport
+            self._pre_takeover_input = getattr(transport, "input_participant_identity", None)
+            self._pre_takeover_held = self._held
+            self._supervisor_takeover = True
+            self._reconcile_takeover_at = asyncio.get_running_loop().time() + 10
+            customer_identity = f"echoai-customer-{self._call_id}"
+            self._app.audio_transport.select_input_participant(customer_identity)
+            self._held = False
+            await self.response_service.cancel_current_response()
+            await self._app.base.tts_service.cancel_current_speech(emit_interruption=False)
+            self._publish("takeover", {"active": True, "participant_identity": participant_identity})
+            self._publish_status()
+            return self.snapshot()
+
+    async def cancel_supervisor_takeover(self, participant_identity: str) -> None:
+        async with self._lock:
+            if not self._supervisor_takeover or self._takeover_identity != participant_identity:
+                return
+            self._app.audio_transport.select_input_participant(self._pre_takeover_input or self._browser_identity)
+            self._held = self._pre_takeover_held
+            self._supervisor_takeover = False
+            self._publish("takeover", {"active": False})
+            self._publish_status()
+
+    async def apply_call_control(self, action: str) -> dict[str, Any]:
+        """Apply persisted controls to the worker before the API reports success."""
+        async with self._lock:
+            if action == "mute":
+                self._muted = True
+            elif action == "unmute":
+                self._muted = False
+            elif action == "hold":
+                self._held = True
+                await self.response_service.cancel_current_response()
+                await self._app.base.tts_service.cancel_current_speech(emit_interruption=False)
+            elif action == "resume":
+                self._held = False
+            self._publish("call_control", {"action": action, "held": self._held, "muted": self._muted})
+            return self.snapshot()
+
     def select_persona(self, persona_id: str) -> dict[str, Any]:
         persona = self.persona_manager.select_persona(persona_id)
         self._selected_persona_id = persona.id
@@ -318,6 +377,8 @@ class VoiceUiController:
         self._publish("transcript", event.model_dump())
     async def _fetch_script_context(self, event: TranscriptEvent) -> dict[str, Any] | None:
         """Send only final STT text to EchoAI's authenticated 3B boundary."""
+        if self._held:
+            return None
         if not self.settings.echoai_internal_voice_secret:
             logger.warning("event=campaign_context_unavailable call_id=%s reason=missing_worker_secret", self._call_id)
             return None
@@ -332,6 +393,9 @@ class VoiceUiController:
                     )
                     response.raise_for_status()
                     context = response.json()
+                    if self._supervisor_takeover or context.get("takeover_active"):
+                        self._publish("takeover", {"active": True})
+                        return None
                     if not isinstance(context.get("campaign"), dict):
                         raise ValueError("backend returned no campaign context")
                     self._publish("script_context", context)
@@ -460,6 +524,7 @@ class VoiceUiController:
                     {"message": "Voice connection ended. Start a new call to reconnect."},
                 )
                 self._publish_status()
+                await self._report_disconnect()
                 return
             status = self.session_manager.status
             current = (
@@ -470,7 +535,48 @@ class VoiceUiController:
             if current != previous:
                 previous = current
                 self._publish_status()
+            if self._supervisor_takeover and asyncio.get_running_loop().time() >= self._reconcile_takeover_at:
+                self._reconcile_takeover_at = asyncio.get_running_loop().time() + 10
+                await self._reconcile_takeover()
             await asyncio.sleep(0.1)
+
+    async def _reconcile_takeover(self) -> None:
+        """Restore audio if a worker acknowledgement never became a persisted handoff."""
+        if not self._call_id or not self.settings.echoai_internal_voice_secret:
+            return
+        import httpx
+
+        identity = self._takeover_identity
+        try:
+            async with httpx.AsyncClient(timeout=2) as client:
+                response = await client.get(
+                    f"{self.settings.echoai_backend_url}/api/voice/sessions/internal/{self._call_id}/takeover-owner",
+                    headers={"X-EchoAI-Voice-Secret": self.settings.echoai_internal_voice_secret},
+                )
+                response.raise_for_status()
+                if response.json().get("participant_identity") != identity:
+                    await self.cancel_supervisor_takeover(identity)
+        except (httpx.HTTPError, ValueError):
+            return
+
+    async def _report_disconnect(self) -> None:
+        if not self._call_id or not self._browser_identity or not self.settings.echoai_internal_voice_secret:
+            return
+        import httpx
+
+        url = f"{self.settings.echoai_backend_url}/api/voice/sessions/internal/{self._call_id}/disconnected"
+        headers = {"X-EchoAI-Voice-Secret": self.settings.echoai_internal_voice_secret}
+        async with httpx.AsyncClient(timeout=4) as client:
+            for attempt in range(3):
+                try:
+                    response = await client.post(url, headers=headers, json={"participant_identity": self._browser_identity})
+                    if response.status_code < 500:
+                        return
+                except httpx.HTTPError:
+                    pass
+                if attempt < 2:
+                    await asyncio.sleep(1)
+        logger.warning("event=worker_disconnect_report_failed call_id=%s", self._call_id)
 
     def _publish_status(self) -> None:
         self._publish("session", self.snapshot())

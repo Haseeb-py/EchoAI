@@ -111,14 +111,14 @@ def _stop_active_calls(db: Session, campaign: Campaign) -> None:
     """End live work when a campaign closes without deleting its audit history."""
     if campaign.status != "completed":
         return
-    now = utcnow()
+    from app.services.post_call import finalize_interrupted_call
+
+    # Persist the state transition within this transaction before reading
+    # active calls, so concurrent admission sees either side of the change.
+    db.flush()
     active_calls = db.query(Call).filter(Call.campaign_id == campaign.id, Call.status == "active").all()
     for call in active_calls:
-        call.status = "stopped"
-        call.completed_at = now
-        call.outcome = "campaign_ended"
-        if not call.summary:
-            call.summary = "Call stopped because the campaign was completed."
+        finalize_interrupted_call(db, call, campaign_stopped=True)
 
 
 @router.get("", response_model=list[CampaignOut])

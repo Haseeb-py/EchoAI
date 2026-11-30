@@ -27,6 +27,7 @@ class LiveKitAudioTransport:
     output_sink: AudioSink
     latency_tracker: LatencyTracker | None = None
     input_participant_identity: str | None = None
+    customer_participant_identity: str | None = None
     sample_rate: int = 16000
     channels: int = 1
     _room: Any | None = field(default=None, init=False)
@@ -45,6 +46,18 @@ class LiveKitAudioTransport:
     @property
     def is_running(self) -> bool:
         return self._room is not None
+
+    def select_input_participant(self, identity: str) -> None:
+        """Close the prior utterance before sending the new participant's audio."""
+        if self.input_participant_identity == identity:
+            return
+        self.input_participant_identity = identity
+        # Flux measures end-of-turn silence in audio samples, not wall time.
+        # The departing track stops sending samples, so provide the boundary
+        # explicitly before any speech from the new publisher is forwarded.
+        silence = bytes(self.sample_rate * self.channels * 2 // 50)
+        for _ in range(50):
+            self.input_source.emit(AudioFrameChunk(silence, self.sample_rate, self.channels))
 
     async def start(self) -> None:
         """Publish the AI audio track and subscribe to remote microphone tracks."""
@@ -138,7 +151,7 @@ class LiveKitAudioTransport:
         participant_identity = str(getattr(participant, "identity", ""))
         if (
             self.input_participant_identity is not None
-            and participant_identity != self.input_participant_identity
+            and participant_identity not in {self.input_participant_identity, self.customer_participant_identity}
         ):
             logger.info(
                 "Ignoring microphone track from non-active UI participant=%s",
@@ -154,6 +167,8 @@ class LiveKitAudioTransport:
             return
         if track.sid in self._input_tasks:
             return
+        if participant_identity == self.customer_participant_identity:
+            self.select_input_participant(participant_identity)
 
         stream = rtc.AudioStream(
             track=track,
@@ -163,7 +178,7 @@ class LiveKitAudioTransport:
         )
         self._input_streams[track.sid] = stream
         task = asyncio.create_task(
-            self._consume_input(track.sid, stream),
+            self._consume_input(track.sid, stream, participant_identity),
             name=f"livekit-audio-input-{participant.identity}",
         )
         self._input_tasks[track.sid] = task
@@ -181,8 +196,11 @@ class LiveKitAudioTransport:
         if stream is not None:
             asyncio.create_task(stream.aclose())
 
-    async def _consume_input(self, track_sid: str, stream: Any) -> None:
+    async def _consume_input(self, track_sid: str, stream: Any, participant_identity: str) -> None:
         async for event in stream:
+            # A subscribed track can outlive a change in call ownership.
+            if self.input_participant_identity is not None and participant_identity != self.input_participant_identity:
+                continue
             frame = event.frame
             self.input_source.emit(
                 AudioFrameChunk(

@@ -1,9 +1,12 @@
+import { authRequestHeaders } from "@/lib/auth";
+
 type ApiErrorPayload = { detail?: unknown; message?: string; error?: string };
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
-
-function buildUrl(path: string) {
-  return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = "ApiError";
+  }
 }
 
 async function parseError(response: Response) {
@@ -37,11 +40,9 @@ export async function apiRequest<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
+  for (const [key, value] of Object.entries(authRequestHeaders(token))) headers.set(key, value);
 
-  const response = await fetch(buildUrl(path), {
+  const response = await fetch(path, {
     ...options,
     headers,
   });
@@ -54,7 +55,7 @@ export async function apiRequest<T>(
     return (await response.json()) as T;
   }
 
-  throw new Error(await parseError(response));
+  throw new ApiError(await parseError(response), response.status);
 }
 
 export function apiGet<T>(path: string, token?: string | null) {
@@ -80,12 +81,7 @@ export function apiDelete<T>(path: string, token?: string | null) {
 }
 
 export async function apiDownload(path: string, filename: string, token?: string | null) {
-  const headers = new Headers();
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  const response = await fetch(buildUrl(path), { headers });
+  const response = await fetch(path, { headers: authRequestHeaders(token) });
   if (!response.ok) {
     throw new Error(await parseError(response));
   }

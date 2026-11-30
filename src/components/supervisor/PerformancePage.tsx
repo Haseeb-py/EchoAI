@@ -1,25 +1,9 @@
-"use client";
-
-import { useEffect, useMemo, useState } from "react";
-import { ArrowUpDown, RefreshCw } from "lucide-react";
 import { SupervisorScreenShell } from "@/components/supervisor/SupervisorScreenShell";
-import { Badge, Card, ProgressBar } from "@/components/ui/ui-components";
-import { apiGet } from "@/lib/api-client";
-import { getStoredAuthToken } from "@/lib/auth";
-
-type Metric = { campaign_id: string; name: string; status: string; total_calls: number; completed_calls: number; conversion_rate: number; positive_sentiment_rate: number; escalation_count: number };
+import CallAnalytics from "@/components/shared/CallAnalytics";
 
 export default function PerformancePage() {
-  const [metrics, setMetrics] = useState<Metric[]>([]);
-  const [sortBy, setSortBy] = useState<"conversion_rate" | "positive_sentiment_rate" | "total_calls" | "escalation_count">("conversion_rate");
-  const [message, setMessage] = useState("Loading retained campaign performance.");
-  const load = async () => { try { const data = await apiGet<Metric[]>("/api/supervisor/performance", getStoredAuthToken()); setMetrics(data); setMessage(data.length ? "Performance is calculated from retained calls, LLM analysis, outcomes, and alerts." : "No campaign performance is available yet."); } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to load performance data."); } };
-  useEffect(() => { void load(); }, []);
-  const sorted = useMemo(() => [...metrics].sort((a, b) => sortBy === "escalation_count" ? a[sortBy] - b[sortBy] : b[sortBy] - a[sortBy]), [metrics, sortBy]);
-  const totals = useMemo(() => ({ calls: metrics.reduce((sum, item) => sum + item.total_calls, 0), completed: metrics.reduce((sum, item) => sum + item.completed_calls, 0), escalations: metrics.reduce((sum, item) => sum + item.escalation_count, 0), conversion: metrics.length ? Math.round(metrics.reduce((sum, item) => sum + item.conversion_rate, 0) / metrics.length) : 0 }), [metrics]);
-  return <SupervisorScreenShell activeKey="performance" contextLabel="Performance" eyebrow="Supervisor / Retained Performance" title="Performance Analytics" description="Campaign-level performance from persisted calls, prompt-engineered analysis, outcomes, and escalation history."><div className="mb-4 flex flex-wrap justify-between gap-3"><select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)} className={inputClass}><option value="conversion_rate">Sort by conversion</option><option value="positive_sentiment_rate">Sort by positive sentiment</option><option value="total_calls">Sort by calls</option><option value="escalation_count">Sort by fewest escalations</option></select><button type="button" onClick={() => void load()} className={buttonClass}><RefreshCw size={14} /> Refresh</button></div><p className="mb-4 rounded-[12px] border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-[12px] text-white/60">{message}</p><div className="grid grid-cols-1 gap-4 md:grid-cols-4"><Stat label="Calls" value={totals.calls} accent="text-[#b9b7ff]" /><Stat label="Completed" value={totals.completed} accent="text-[#8fdde0]" /><Stat label="Avg Conversion" value={`${totals.conversion}%`} accent="text-[#a7f3c4]" /><Stat label="Escalations" value={totals.escalations} accent="text-[#f6c56f]" /></div><Card className="mt-4 !rounded-[18px] !border-white/[0.06] !bg-[#111420] !p-5"><div className="mb-4 flex items-center justify-between"><h2 className="font-headline text-[28px] font-semibold tracking-[-0.03em] text-white">Campaign leaderboard</h2><ArrowUpDown size={16} className="text-white/48" /></div><div className="space-y-3">{sorted.map((metric) => <div key={metric.campaign_id} className="rounded-[14px] border border-white/[0.06] bg-white/[0.02] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-[17px] font-semibold text-white">{metric.name}</div><div className="mt-1 text-[12px] text-white/48">{metric.total_calls} calls / {metric.completed_calls} completed / {metric.escalation_count} escalations</div></div><Badge color={metric.status === "archived" ? "neutral" : metric.status === "active" ? "success" : "primary"}>{metric.status.toUpperCase()}</Badge></div><div className="mt-4 grid gap-3 md:grid-cols-2"><ProgressBar value={metric.conversion_rate} color="primary" label="Conversion rate" showValue /><ProgressBar value={metric.positive_sentiment_rate} color="secondary" label="Positive sentiment" showValue /></div></div>)}{!sorted.length ? <div className={empty}>No campaign performance records are available.</div> : null}</div></Card></SupervisorScreenShell>;
+  return <SupervisorScreenShell activeKey="performance" contextLabel="Performance" eyebrow="Supervisor" title="Performance Analytics"
+    description="Track agent and campaign performance from retained call data.">
+    <CallAnalytics />
+  </SupervisorScreenShell>;
 }
-function Stat({ label, value, accent }: { label: string; value: string | number; accent: string }) { return <Card className="!rounded-[16px] !border-white/[0.06] !bg-[#111420] !p-4"><div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/42">{label}</div><div className={`mt-3 font-headline text-[42px] font-semibold leading-none tracking-[-0.04em] ${accent}`}>{value}</div></Card>; }
-const inputClass = "h-10 rounded-[10px] border border-white/[0.08] bg-[#191c28] px-3 text-[13px] text-white/84 outline-none";
-const buttonClass = "inline-flex h-10 items-center justify-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.03] px-3 text-[10px] font-semibold uppercase tracking-[0.1em] text-white/74 hover:bg-white/[0.06]";
-const empty = "rounded-[12px] border border-white/[0.06] bg-white/[0.02] p-4 text-[13px] text-white/62";

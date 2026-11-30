@@ -1,5 +1,5 @@
 import PersistedAgentLeadDetailPage from "@/components/dashboard/PersistedAgentLeadDetailPage";
 
-export default function DashboardLeadDetailRoute({ params }: { params: { leadId: string } }) {
-  return <PersistedAgentLeadDetailPage leadId={params.leadId} />;
+export default async function DashboardLeadDetailRoute({ params }: { params: Promise<{ leadId: string }> }) {
+  return <PersistedAgentLeadDetailPage leadId={(await params).leadId} />;
 }
