@@ -195,6 +195,12 @@ async def take_over_managed_session(call_id: str, payload: TakeoverRequest, x_ec
         await managed.begin_supervisor_takeover(payload.participant_identity)
     except RuntimeError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+    try:
+        await managed.disconnect_displaced_agent()
+    except Exception as error:
+        await managed.cancel_supervisor_takeover(payload.participant_identity)
+        logger.warning("event=takeover_agent_disconnect_failed call_id=%s type=%s", call_id, type(error).__name__)
+        raise HTTPException(status_code=503, detail="Could not safely disconnect the former agent") from error
     return {"call_id": call_id, "status": "supervisor_takeover", "participant_identity": payload.participant_identity}
 
 

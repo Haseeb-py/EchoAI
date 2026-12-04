@@ -161,6 +161,8 @@ class KnowledgeEntry(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     campaign_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    script_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    filename: Mapped[str | None] = mapped_column(String(200), nullable=True)
     title: Mapped[str] = mapped_column(String(200))
     category: Mapped[str] = mapped_column(String(80), default="faq")
     content: Mapped[str] = mapped_column(Text)

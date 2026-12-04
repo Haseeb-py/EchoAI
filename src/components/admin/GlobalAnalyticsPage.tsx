@@ -3,7 +3,7 @@ import CallAnalytics from "@/components/shared/CallAnalytics";
 
 export default function GlobalAnalyticsPage() {
   return <AdminScreenShell activeKey="analytics" contextLabel="Analytics" eyebrow="Admin" title="Global Analytics"
-    description="Call volume, sentiment, and conversion across campaigns.">
-    <CallAnalytics />
+    description="Compare call activity, customer sentiment, and conversion across campaigns.">
+    <CallAnalytics showAdminInsights />
   </AdminScreenShell>;
 }

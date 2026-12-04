@@ -10,19 +10,22 @@ The official EchoAI scope contains eight modules. This plan follows that exact o
 
 ## Manual walkthrough for Modules 1–8
 
-For a populated presentation instead of a clean manual-test fixture, run
-`./Start-EchoAI.bat --demo`. It uses a separate local SQLite database, disables cloud voice and AI, and never seeds the normal project database. The login domain is `echoai-demo.example.com`, which is reserved for examples. All four fixture accounts use `DemoOnly123!` in demo mode only.
+For a populated presentation, double-click `Start-EchoAI.bat` or `Start-EchoAI-Demo.bat`. Both open the public homepage, where you can choose **Operator Login**. Stop any EchoAI stack already running on ports 3000, 8000, or 8081 first. Look for **Demo workspace** on the homepage and in the admin header. Use `./Start-EchoAI.bat --workspace` to open the regular configured database without fixture data.
 
-| Demo login | Start here |
-| --- | --- |
-| `agent@echoai-demo.example.com` | Agent Dashboard, Leads, Call History, and due follow-ups. |
-| `agent2@echoai-demo.example.com` | Agent Dashboard and Leads to verify the assignment boundary. |
-| `supervisor@echoai-demo.example.com` | Overview, Live Activity, Escalations, Performance, and Leads. |
-| `admin@echoai-demo.example.com` | Campaigns, Analytics, Reports, Users, Security, and Knowledge. |
+The default launcher seeds `echoai-backend/.local-demo/echoai-demo.db` once and reopens it on later launches. It disables cloud voice and AI and never seeds the regular configured database. All roles use the same local workspace. They sign in with their existing development credentials; agent access is still limited to assigned leads and calls. If you need multiple roles open at the same time, use separate browser profiles so one login doesn't replace another. To check startup and populated data without leaving the app running, run `./Start-EchoAI-Demo.bat --check --no-browser`.
 
-Demo mode includes recent call activity, varied outcomes and score temperatures, completed and pending tasks, a simulated active escalation, resolved alerts, scripts, personas, and campaign notes. Active fixture calls are simulated database records. They have no LiveKit room, so use the transcript and history views rather than trying to join them.
+| Local login | Local password | Start here |
+| --- | --- | --- |
+| `agent@echoai.com` | `AgentPass123` | Agent Dashboard, Leads, Call History, and due follow-ups. |
+| `agent2@echoai.com` | `AgentPass123` | Agent Dashboard and Leads to verify the assignment boundary. |
+| `supervisor@echoai.com` | `SupervisorPass123` | Overview, Live Activity, Escalations, Performance, and Leads. |
+| `admin@echoai.com` | `AdminPass123` | Campaigns, Analytics, Reports, Users, Security, and Knowledge. |
 
-The launcher prints the database path. To reuse it, set `$env:ECHOAI_DEMO_DATABASE` to that full path before running `--demo` again. To seed without starting the stack, run the command below from `echoai-backend` with an existing parent directory. Reseeding the same demo DB is a no-op and preserves changes. The seeder rejects existing non-demo databases and is disabled for production. Start without the override to generate a fresh fixture with dates relative to today.
+Demo mode creates 540 synthetic calls and 543 leads across six campaigns (five with history and one draft). Completed calls have transcripts, sentiment and intent timelines, sales signals and objections, prepared summaries, and rule-based lead scores. The fixture also includes pending and completed follow-ups, supervisor alerts and coaching, six scripts and personas, and 12 downloadable campaign- or script-scoped knowledge documents. Check **Admin → Global Analytics** for call activity by sentiment, campaign conversion rates, lead stages, and conversion by objection. All charts use the existing date and campaign filters; conversion is recorded outcomes divided by handled calls, not an ML prediction.
+
+Active fixture calls are simulated database records. They have no LiveKit room, so use the transcript and history views rather than trying to join them. Demo call dates are set at first launch and aren't rewritten later. If older calls fall outside the default 30-day analytics window, widen the date filter to include the dates from Call History.
+
+No environment variable is required to keep the default database. For a separate fresh fixture, set `$env:ECHOAI_DEMO_DATABASE` to a new `echoai-demo.db` path in an existing local directory. To seed without starting the stack, run the command below from `echoai-backend`. Reseeding a supported demo database is a no-op and preserves edits. The seeder refuses non-demo databases, legacy fixtures, and production. If you previously pinned an older demo database, clear the override with `Remove-Item Env:ECHOAI_DEMO_DATABASE` before launching; the old database is not overwritten.
 
 ```powershell
 .\.venv\Scripts\python.exe -B seed_demo.py --database "C:\path\to\echoai-demo.db"
@@ -37,7 +40,7 @@ Start in the repository folder on Windows with Node.js 22+ and installed Python 
 .\Start-EchoAI.bat --offline
 ```
 
-The first command checks the three services and actual same-origin sign-in, then shuts them down. The second opens [the login page](http://127.0.0.1:3000/login) and keeps the services running. Each offline run creates a fresh temporary SQLite database and disables cloud voice and AI. Leave the launcher open and use separate browser profiles for each role so their cookies do not overwrite one another.
+The first command checks the three services and actual same-origin sign-in, then shuts them down. The second opens [the public homepage](http://127.0.0.1:3000/) and keeps the services running. Choose **Operator Login**. Each offline run creates a fresh temporary SQLite database and disables cloud voice and AI. Leave the launcher open and use separate browser profiles for each role so their cookies do not overwrite one another.
 
 | Role | Offline fixture email | Password |
 | --- | --- | --- |
@@ -55,7 +58,7 @@ Do not use these accounts or real customer data outside the offline fixture. Use
 | **4. Cognitive intelligence** | Submit one positive turn, then a clearly negative or angry turn. Open the same call from supervisor Live Activity or agent Call History. Compare the intelligence timeline against the transcript. | Each finalized utterance has its own sentiment and intent evidence. Call-level intelligence persists after completion and reload. Do not treat rule outputs as proof of real-world accuracy. |
 | **5. Sales and objections** | Before placing the test call, save approved price-objection guidance in Setup and add a relevant campaign knowledge entry. Submit “That is too expensive for our budget.” Then submit “I’m ready to proceed. What are the next steps?” | The call records a price objection with relevant guidance, then a buying signal. For the offline path, check the persisted sales timeline or turn response. Judge the spoken reply only in the live-media check. |
 | **6. Escalations** | In another profile, keep **Supervisor → Escalations** open. Send “I want to speak with a supervisor.” Open the call cockpit, acknowledge the alert, send private guidance, then resolve with a note. Use a second call for the test-mic drill below. | The alert appears without a manual refresh, actions persist after reload, and the assigned agent can retrieve the private guidance. Escalation alone never transfers a call. Without a live room, takeover must not succeed. |
-| **7. Scoring and analytics** | Finish that call using a simulated outcome as described below. Open its lead score, then recalculate as the assigned agent. In **Admin → Analytics** and **Supervisor → Performance**, choose the campaign and today's UTC date range, then choose a non-matching range. | A finished call yields a score between 0 and 100 with contributing factors and history. The score is not an editable input. Charts and counts change with the cohort, and the non-matching range is empty. |
+| **7. Scoring and analytics** | Finish that call using a simulated outcome as described below. Open its lead score as the assigned agent. In **Admin → Analytics** and **Supervisor → Performance**, choose the campaign and today's UTC date range, then choose a non-matching range. | A finished call automatically yields a score between 0 and 100 with contributing factors and history. There is no manual recalculation button. Charts and counts change with the cohort, and the non-matching range is empty. |
 | **8. CRM and follow-ups** | Find the lead by name and contact, then filter by score temperature. Open the interaction and compare its transcript, summary, and details. Schedule a suggestion or create a follow-up due in about one minute. Check the due reminder as the assigned agent, complete it as supervisor, then refresh. As admin, export the campaign's date-filtered CSV. | Search and filters match the saved lead. The task appears when due, disappears from pending after completion, and remains in history with the completing user. The export contains only matching records. |
 
 ### Simulating a call without provider charges

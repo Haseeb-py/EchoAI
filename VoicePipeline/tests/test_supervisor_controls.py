@@ -68,7 +68,8 @@ class SupervisorControlTests(unittest.IsolatedAsyncioTestCase):
 
         room = SimpleNamespace(remote_participants={})
         managed = SimpleNamespace(is_running=True, session_manager=SimpleNamespace(room=room),
-                                  begin_supervisor_takeover=AsyncMock())
+                                  begin_supervisor_takeover=AsyncMock(), disconnect_displaced_agent=AsyncMock(),
+                                  cancel_supervisor_takeover=AsyncMock())
         identity = "echoai-supervisor-fixture"
         payload = server.TakeoverRequest(participant_identity=identity)
         with patch.dict(server.managed_controllers, {"call-fixture": managed}), patch.dict(
@@ -82,6 +83,12 @@ class SupervisorControlTests(unittest.IsolatedAsyncioTestCase):
             result = await server.take_over_managed_session("call-fixture", payload, "local-worker-fixture")
             self.assertEqual(result["participant_identity"], identity)
             managed.begin_supervisor_takeover.assert_awaited_once_with(identity)
+            managed.disconnect_displaced_agent.assert_awaited_once()
+            managed.disconnect_displaced_agent.side_effect = RuntimeError("fixture room error")
+            with self.assertRaises(HTTPException) as eviction_failed:
+                await server.take_over_managed_session("call-fixture", payload, "local-worker-fixture")
+            self.assertEqual(eviction_failed.exception.status_code, 503)
+            managed.cancel_supervisor_takeover.assert_awaited_once_with(identity)
 
         self.assertNotIn("/api/state", {route.path for route in server.app.routes})
 

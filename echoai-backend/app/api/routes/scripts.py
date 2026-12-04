@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, require_admin
 from app.models.script import Script
 from app.models.campaign import Campaign
+from app.models.operations import KnowledgeEntry
 from app.schemas.script import ScriptCreate, ScriptOut, ScriptUpdate
 
 router = APIRouter(prefix="/scripts")
@@ -74,6 +75,8 @@ def delete_script(script_id: str, db: Session = Depends(get_db), _user=Depends(r
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Script not found")
     if db.query(Campaign).filter(Campaign.script_id == script_id).first():
         raise HTTPException(status_code=409, detail="This script is retained because it is referenced by campaign history")
+    if db.query(KnowledgeEntry.id).filter_by(script_id=script_id).first():
+        raise HTTPException(status_code=409, detail="Move or remove this script's knowledge entries before deleting it")
     db.delete(script)
     db.commit()
     return None

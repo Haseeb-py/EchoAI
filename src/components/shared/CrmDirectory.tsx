@@ -160,7 +160,7 @@ export default function CrmDirectory({ basePath, admin = false }: { basePath: st
         </label>
         <button className={crmControl} type="button" onClick={() => setScoreId(scoreId === lead.id ? "" : lead.id)}>{scoreId === lead.id ? "Hide score details" : "Score details"}</button>
       </div>}
-      {scoreId === lead.id && <LeadScorePanel leadId={lead.id} onRecalculated={() => setReload(value => value + 1)} />}
+      {scoreId === lead.id && <LeadScorePanel leadId={lead.id} />}
     </Card>)}
     {data && (data.total > 0 || page > 1) && <nav aria-label="Lead pages" className="flex items-center gap-3 text-sm">
       <button className={crmControl} type="button" disabled={page === 1} onClick={() => setPage(value => value - 1)}>Previous page</button>

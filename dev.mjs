@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,7 +8,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const args = new Set(process.argv.slice(2));
-const allowed = new Set(["--offline", "--demo", "--check", "--open-browser", "--no-browser", "--help"]);
+const modes = ["--offline", "--demo", "--workspace"];
+const allowed = new Set([...modes, "--check", "--open-browser", "--no-browser", "--help"]);
 const root = dirname(fileURLToPath(import.meta.url));
 const backend = join(root, "echoai-backend");
 const voice = join(root, "VoicePipeline");
@@ -18,9 +19,13 @@ const ui = "http://127.0.0.1:3000";
 const api = "http://127.0.0.1:8000";
 const worker = "http://127.0.0.1:8081";
 const check = args.has("--check");
-const demo = args.has("--demo");
+const demo = args.has("--demo") || (!args.has("--workspace") && !args.has("--offline") && !check);
 const offline = args.has("--offline") || check || demo;
-const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", ECHOAI_BACKEND_ORIGIN: api };
+const env = {
+  ...process.env, NEXT_TELEMETRY_DISABLED: "1", ECHOAI_BACKEND_ORIGIN: api,
+  NEXT_PUBLIC_ECHOAI_DEMO_MODE: demo ? "1" : "0",
+};
+const homeUrl = `${ui}/`;
 const children = [];
 let stopping = false;
 
@@ -90,8 +95,7 @@ async function verifyOfflineLogin() {
   const signIn = await fetch(`${ui}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-EchoAI-Browser": "1" },
-    body: JSON.stringify(demo ? { email: "admin@echoai-demo.example.com", password: "DemoOnly123!" }
-      : { email: "admin@echoai.com", password: "AdminPass123" }),
+    body: JSON.stringify({ email: "admin@echoai.com", password: "AdminPass123" }),
     signal: AbortSignal.timeout(8000),
   });
   const cookie = signIn.headers.get("set-cookie") ?? "";
@@ -105,18 +109,40 @@ async function verifyOfflineLogin() {
   });
   if (session.status !== 204) throw new Error("The local login cookie did not authorize a session.");
   console.log("[echoai] Smoke check passed: all services, same-origin login, and authenticated session.");
+  if (demo) {
+    async function records(path) {
+      const response = await fetch(`${ui}${path}`, {
+        headers: { "X-EchoAI-Browser": "1", Cookie: cookie.split(";")[0] },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error(`Demo workspace check failed: ${path} returned ${response.status}.`);
+      return response.json();
+    }
+    const [campaigns, scripts, knowledge] = await Promise.all([
+      records("/api/admin/analytics/campaigns"), records("/api/admin/scripts"), records("/api/knowledge"),
+    ]);
+    const callCount = campaigns.reduce((total, row) => total + row.total_calls, 0);
+    console.log(`[echoai] Demo workspace: ${callCount} calls, ${campaigns.length} campaigns, ${scripts.length} scripts, ${knowledge.length} knowledge entries.`);
+    if (callCount < 500 || campaigns.length < 6 || scripts.length < 6 || knowledge.length < 12) {
+      throw new Error("This database is missing demo records. To check a fresh fixture without overwriting this one, point ECHOAI_DEMO_DATABASE at a new echoai-demo.db in an existing local directory.");
+    }
+  }
 }
 
 async function main() {
   if (args.has("--help")) {
-    console.log("Start-EchoAI.bat [--offline | --demo] [--no-browser] [--check]");
+    console.log("Start-EchoAI.bat [--demo | --workspace | --offline] [--no-browser] [--check]");
+    console.log("  --demo       Default: open the homepage with 500+ synthetic calls in a persistent local database.");
+    console.log("  --workspace  Use the existing configured database and provider settings without adding demo data.");
     console.log("  --offline    Use a fresh fixture database and disable cloud voice and AI.");
-    console.log("  --demo       Use a populated synthetic workspace with cloud voice and AI disabled.");
-    console.log("  --check      Run the offline startup and sign-in smoke test, then stop.");
+    console.log("  --check      Run the offline startup and sign-in smoke test, plus data checks with --demo, then stop.");
     return;
   }
   const unknown = [...args].find(arg => !allowed.has(arg));
   if (unknown) throw new Error(`Unknown option: ${unknown}. Use --help.`);
+  if (modes.filter(mode => args.has(mode)).length > 1 || (check && args.has("--workspace"))) {
+    throw new Error("Choose one workspace mode. --check is only available for --demo or --offline.");
+  }
   if (Number(process.versions.node.split(".")[0]) < 22) throw new Error("Use Node.js 22 or newer.");
   if (env.ECHOAI_ENV?.trim().toLowerCase() === "production") throw new Error("This launcher is development-only.");
   if (!existsSync(next)) throw new Error("Next.js is missing. Run npm ci from the repository root.");
@@ -128,9 +154,11 @@ async function main() {
 
   let demoPath;
   if (offline) {
-    const dbPath = demo && env.ECHOAI_DEMO_DATABASE
-      ? resolve(env.ECHOAI_DEMO_DATABASE)
-      : join(mkdtempSync(join(tmpdir(), demo ? "echoai-demo-" : "echoai-manual-")), demo ? "echoai-demo.db" : "fixture.db");
+    const defaultDemoDir = join(backend, ".local-demo");
+    if (demo && !env.ECHOAI_DEMO_DATABASE) mkdirSync(defaultDemoDir, { recursive: true });
+    const dbPath = demo
+      ? (env.ECHOAI_DEMO_DATABASE ? resolve(env.ECHOAI_DEMO_DATABASE) : join(defaultDemoDir, "echoai-demo.db"))
+      : join(mkdtempSync(join(tmpdir(), "echoai-manual-")), "fixture.db");
     if (demo) demoPath = dbPath;
     Object.assign(env, {
       PYTHON_DOTENV_DISABLED: "1",
@@ -142,6 +170,7 @@ async function main() {
     });
     console.log(`[echoai] Offline fixture database: ${dbPath}`);
   } else {
+    console.log("[echoai] Regular workspace: demo records are not loaded. Run Start-EchoAI.bat without --workspace for the populated demo.");
     for (const dir of [backend, voice]) {
       if (!existsSync(join(dir, ".env"))) console.warn(`[echoai] ${dir} has no .env; voice requires provider settings in .env or the environment.`);
     }
@@ -158,16 +187,16 @@ async function main() {
   start("FastAPI (8000)", appPython, ["-B", "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"], backend);
   start("Next.js (3000)", process.execPath, [next, "dev", "--hostname", "127.0.0.1", "--port", "3000"], root);
   const deadline = Date.now() + 90000;
-  await Promise.all([waitFor(`${worker}/openapi.json`, deadline), waitFor(`${api}/api/ready`, deadline), waitFor(`${ui}/login`, deadline)]);
+  await Promise.all([waitFor(`${worker}/openapi.json`, deadline), waitFor(`${api}/api/ready`, deadline), waitFor(homeUrl, deadline)]);
   await waitFor(`${ui}/api/ready`, deadline);
   if (stopping) return;
-  console.log(`[echoai] Ready: ${ui}/login`);
+  console.log(`[echoai] ${demo ? "Synthetic demo" : offline ? "Offline test" : "Regular"} workspace ready: ${homeUrl}`);
   if (check) {
     await verifyOfflineLogin();
     stop(0);
   } else if (windows && args.has("--open-browser") && !args.has("--no-browser")) {
-    spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Start-Process '${ui}/login'`],
-      { windowsHide: true, stdio: "ignore" }).on("error", () => console.warn("[echoai] Open the login URL manually."));
+    spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Start-Process '${homeUrl}'`],
+      { windowsHide: true, stdio: "ignore" }).on("error", () => console.warn("[echoai] Open the homepage manually."));
   }
 }
 

@@ -172,7 +172,7 @@ def script_nodes(campaign: Campaign, db: Session) -> list[dict]:
         return []
 
 
-def call_context(db: Session, call: Call) -> dict:
+def call_context(db: Session, call: Call, *, approved_knowledge: list[dict] | None = None) -> dict:
     """Build compact, trusted script context for one isolated live call."""
     campaign = db.query(Campaign).filter(Campaign.id == call.campaign_id).first()
     state = db.query(CallState).filter(CallState.call_id == call.id).first()
@@ -182,12 +182,12 @@ def call_context(db: Session, call: Call) -> dict:
     current = next((node for node in nodes if node.get("id") == state.current_node_id), None)
     turns = db.query(CallTurn).filter(CallTurn.call_id == call.id).order_by(CallTurn.sequence.desc()).limit(8).all()
     history = [{"speaker": turn.speaker, "text": turn.transcript} for turn in reversed(turns)]
-    # Reuse the established operations retrieval policy: campaign-scoped
-    # published material wins over global material.  The latest customer turn
-    # is the most relevant query for a live answer.
-    from app.api.routes.operations import _match_objection, _retrieve_knowledge
+    from app.api.routes.operations import _match_objection
+    from app.services.knowledge import asks_for_reference, retrieve_knowledge
     latest_customer_text = next((item["text"] for item in reversed(history) if item["speaker"] == "customer"), "")
-    knowledge = _retrieve_knowledge(db, campaign.id, latest_customer_text)
+    knowledge = approved_knowledge if approved_knowledge is not None else retrieve_knowledge(
+        db, campaign.id, campaign.script_id, latest_customer_text,
+    )
     objection = _match_objection(db, campaign.script_id, state.current_node_id, latest_customer_text)
     latest_intelligence = latest_turn_intelligence(db, call.id)
     latest_sales = latest_turn_sales_intelligence(db, call.id)
@@ -196,6 +196,7 @@ def call_context(db: Session, call: Call) -> dict:
         "current_node": current,
         "history": history,
         "approved_knowledge": knowledge,
+        "knowledge_lookup_missing": asks_for_reference(latest_customer_text) and not knowledge,
         "approved_objection_response": objection.approved_response if objection else "",
         "opening_delivered": db.query(VoiceTurnReceipt).filter_by(
             call_id=call.id, speaker="ai", worker_turn_id="0",

@@ -68,6 +68,20 @@ def _event(text: str, turn_id: int) -> TranscriptEvent:
 
 
 class ResponseGenerationServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_reference_uses_safe_tts_path_without_calling_the_model(self):
+        generator = _Generator()
+        service = ResponseGenerationService(_PersonaManager(), generator)
+        responses = []
+        service.subscribe(responses.append)
+
+        async def provider(_):
+            return {"campaign": {}, "approved_knowledge": [], "knowledge_lookup_missing": True}
+
+        service.set_context_provider(provider)
+        await service.handle_transcript_event(_event("What is the cancellation fee?", 1))
+        self.assertEqual(generator.requests, [])
+        self.assertEqual([response.text for response in responses], ["I don't have that detail in the approved material."])
+
     async def test_same_final_turn_replayed_four_times_generates_once(self):
         generator = _Generator()
         service = ResponseGenerationService(_PersonaManager(), generator)

@@ -2,17 +2,19 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the full development stack from one terminal:
+Double-click `Start-EchoAI.bat` on Windows, or run the full local stack from a terminal:
 
 ```bash
 npm run dev
 ```
 
-That single command seeds the test users, starts the FastAPI backend on [http://localhost:8000](http://localhost:8000), and starts the Next.js frontend on [http://localhost:3000](http://localhost:3000).
+The default is a persistent local workspace seeded with 540 synthetic calls and six campaigns. The Windows launcher opens the public [EchoAI homepage](http://127.0.0.1:3000/). Choose **Operator Login** and use your usual local credentials, such as `admin@echoai.com` / `AdminPass123`. The admin, supervisor, and agent use the same database, with their normal role permissions. The demo does not modify the regular database or use cloud voice or AI.
+
+To work with the regular configured database instead, run `npm run dev -- --workspace` or `Start-EchoAI.bat --workspace`.
 
 If you only want the frontend, run `npm run dev:frontend`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+For terminal launches, open the homepage URL printed by the launcher.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

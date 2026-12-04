@@ -49,3 +49,7 @@ class CampaignOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class CampaignListItem(CampaignOut):
+    lead_count: int

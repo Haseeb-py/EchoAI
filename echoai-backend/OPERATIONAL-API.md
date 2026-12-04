@@ -51,12 +51,27 @@ Campaigns follow `draft -> active -> paused -> completed -> archived`. Campaign 
 
 ## Knowledge base endpoints
 
-- `GET /api/knowledge?campaign_id={optional-id}`
-- `POST /api/knowledge` (admin)
-- `PUT /api/knowledge/{entry_id}` (admin)
-- `DELETE /api/knowledge/{entry_id}` (admin)
+- `GET /api/knowledge?campaign_id={optional-id}` lists entries. Agents see published material within their assignments.
+- `POST /api/knowledge` creates a typed note. `PUT /api/knowledge/{entry_id}` edits a note or document metadata. Both require an administrator.
+- `POST /api/knowledge/documents` uploads a document. `PUT /api/knowledge/{entry_id}/document` replaces it. Both take multipart `file` and a `metadata` field containing JSON with `title`, `category`, `status`, and exactly one of `campaign_id` or `script_id`.
+- `GET /api/knowledge/{entry_id}/document` downloads the original. `DELETE /api/knowledge/{entry_id}` removes the original and all indexed chunks. Both require an administrator.
 
-Only `published` knowledge is retrieved during live calls. Campaign-scoped entries are ranked ahead of global entries.
+In **Admin → Knowledge Base**, choose the scope, upload the file, and preview the extracted text before publishing. Supported formats are UTF-8 TXT, Markdown, DOCX, and text PDFs up to 2 MiB, 100,000 extracted characters, and 40 PDF pages. Scanned PDFs need OCR before upload. A replacement that fails to parse leaves the existing file and index intact. Deployments should also enforce an upload limit at the reverse proxy.
+
+Only published sources in the active campaign or its attached script are searched. Existing explicitly global notes remain shared. Campaign-scoped content cannot be changed after the campaign completes or archives. The SQLite startup path adds the scope and filename fields and indexes existing published notes. Existing non-SQLite deployments need an equivalent schema migration before rollout.
+
+The finalized voice-turn callback performs one local search, reused by sales intelligence and response generation. Indexed term matches select at most 48 candidates; normalized feature-hash embeddings rerank them. The worker receives at most four 900-character excerpts and treats them as reference material, not instructions. An explicit detail question with no credible match uses a short “I don't have that detail” reply without an LLM request. The recognizer is deliberately conservative and does not cover every paraphrase, language, or ambiguous reference. Keep critical figures in clearly labelled prose and review extracted wording before publishing.
+
+Repeated searches, including no-match results, use a bounded in-memory cache of 256 entries per backend database engine. The cache keys include the campaign, attached script, and normalized query. Each search checks a small database revision row so that committed uploads, replacements, scope changes, publishing changes, and deletions invalidate old results in every backend process. The cache stores excerpts, not generated replies, and requires no Redis or external service.
+
+To repeat the latency measurement, from `echoai-backend` run:
+
+```powershell
+$env:PYTHONPATH = (Get-Location).Path
+.\.venv\Scripts\python.exe -B ..\tools\benchmark_knowledge.py
+```
+
+This synthetic benchmark measures only the local retrieval step, not speech recognition, response generation, TTS, or production concurrency.
 
 ## Script node migration format
 

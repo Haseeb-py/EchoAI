@@ -19,6 +19,7 @@ import {
 import { apiGet } from "@/lib/api-client";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const demoWorkspace = process.env.NEXT_PUBLIC_ECHOAI_DEMO_MODE === "1";
 
 export default function LoginForm({
   initialEmail = "",
@@ -99,7 +100,7 @@ export default function LoginForm({
 
   return (
     <AuthShell
-      badge="Initialize Session"
+      badge={demoWorkspace ? "Demo workspace" : "Initialize Session"}
       title={
         <>
           EchoAI:
@@ -120,7 +121,9 @@ export default function LoginForm({
       <form onSubmit={handleSubmit}>
         <AuthCard
           title="Initialize Session"
-          subtitle="Select your operational clearance level, verify your credentials, and enter the platform."
+          subtitle={demoWorkspace
+            ? "Use your usual local EchoAI login. All demo roles share this workspace's sample data."
+            : "Select your operational clearance level, verify your credentials, and enter the platform."}
           role={role}
           onRoleChange={setRole}
           error={error}

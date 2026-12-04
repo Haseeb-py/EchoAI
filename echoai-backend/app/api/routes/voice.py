@@ -17,6 +17,7 @@ from app.models.voice_session import VoiceSession
 from app.services.lead_scoring import refresh_lead_score
 from app.services.lead_scoring import TERMINAL
 from app.services.crm import read_analysis
+from app.services.knowledge import MISSING_REFERENCE_REPLY
 from app.services.post_call import analyze_terminal_call, has_analysis
 
 router = APIRouter(prefix="/voice")
@@ -24,7 +25,7 @@ router = APIRouter(prefix="/voice")
 
 async def _process_customer_turn(call_id: str, campaign_id: str, sequence: int, transcript: str, db: Session, user) -> dict:
     state = ingest_turn(call_id, TurnCreate(campaign_id=campaign_id, sequence=sequence, speaker="customer", transcript=transcript), db, user)
-    reply = await generate_reply(state.llm_prompt)
+    reply = MISSING_REFERENCE_REPLY if state.knowledge_lookup_missing else await generate_reply(state.llm_prompt)
     db.add(CallTurn(id=str(uuid4()), call_id=call_id, sequence=sequence + 1, speaker="ai", transcript=reply, occurred_at=utcnow()))
     db.commit()
     audio_base64 = await synthesize_audio(reply)

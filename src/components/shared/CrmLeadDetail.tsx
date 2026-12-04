@@ -14,7 +14,7 @@ type Task = {
 };
 type Interaction = {
   id: string; status: string; outcome: string | null; summary: string; started_at: string;
-  follow_up_recommendation: string; analysis_status?: string; can_retry_analysis: boolean; facts: Record<string, string | string[]>;
+  follow_up_recommendation: string; analysis_status?: string; facts: Record<string, string | string[]>;
   analysis_pending: boolean;
   key_points: unknown; next_actions: unknown;
 };
@@ -30,14 +30,12 @@ function items(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && !!item.trim()) : [];
 }
 
-function InteractionCard({ path, call, reload, revision }: {
-  path: string; call: Interaction; reload: () => Promise<void>; revision: number;
+function InteractionCard({ path, call, revision }: {
+  path: string; call: Interaction; revision: number;
 }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Transcript | null>(null);
   const [error, setError] = useState("");
-  const [retrying, setRetrying] = useState(false);
-  const [retryError, setRetryError] = useState("");
   useEffect(() => {
     if (!open) return;
     let disposed = false;
@@ -49,23 +47,10 @@ function InteractionCard({ path, call, reload, revision }: {
   const facts = Object.entries(call.facts).filter(([, value]) => value.length > 0);
   const keyPoints = items(call.key_points);
   const actions = items(call.next_actions);
-  async function retryAnalysis() {
-    setRetrying(true);
-    setRetryError("");
-    try {
-      await apiPost(`/api/voice/calls/${call.id}/complete-analysis`, {}, getStoredAuthToken());
-      await reload();
-    } catch (err) { setRetryError(errorMessage(err)); }
-    finally { setRetrying(false); }
-  }
   return <article className="rounded-xl border border-white/10 p-4 text-sm">
     <h3 className="font-semibold capitalize">{displayStatus(call.outcome || call.status)} · {dateTime(call.started_at)}</h3>
     <p className="mt-2">{call.summary || (call.analysis_pending ? "Generating call summary…" : "No call summary recorded.")}</p>
     {call.analysis_status === "unavailable" && <p className="mt-1 text-white/65">AI narrative analysis was unavailable for this interaction.</p>}
-    {call.can_retry_analysis && <button type="button" className={`${crmControl} mt-2`} disabled={retrying} onClick={() => void retryAnalysis()}>
-      {retrying ? "Retrying analysis…" : "Retry AI analysis"}
-    </button>}
-    {retryError && <p role="alert">{retryError}</p>}
     {keyPoints.length > 0 && <p className="mt-2"><strong>Key points</strong> {keyPoints.join(" · ")}</p>}
     {actions.length > 0 && <p className="mt-2"><strong>Next actions</strong> {actions.join(" · ")}</p>}
     {call.follow_up_recommendation && <p className="mt-2"><strong>Recommendation</strong> {call.follow_up_recommendation}</p>}
@@ -242,7 +227,7 @@ export default function CrmLeadDetail({ leadId, basePath }: { leadId: string; ba
       <Card className="space-y-3 p-4">
         <h2 className="text-lg font-semibold">Interaction history</h2>
         {!lead.calls.length && <p>No calls are linked to this lead.</p>}
-        {lead.calls.map(call => <InteractionCard key={call.id} path={path} call={call} reload={reload} revision={revision} />)}
+        {lead.calls.map(call => <InteractionCard key={call.id} path={path} call={call} revision={revision} />)}
       </Card>
       <Card className="p-4">
         <h2 className="text-lg font-semibold">Lead activity</h2>

@@ -115,11 +115,13 @@ class LiveCallFlowTests(unittest.TestCase):
         self.assertEqual(self.db.get(CallState, self.call.id).current_node_id, "discovery")
 
     def test_call_context_returns_approved_campaign_knowledge(self):
+        from app.services.knowledge import backfill_knowledge
         self.db.add(KnowledgeEntry(
             id=str(uuid4()), campaign_id=self.campaign.id, title="Pilot facts", category="faq",
             content="EchoAI automates voice sales and support conversations.", status="published",
         ))
         self.db.commit()
+        backfill_knowledge(self.db)
         self._persist("What is EchoAI?", "knowledge-question")
         context = call_context(self.db, self.call)
         self.assertEqual(context["approved_knowledge"][0]["title"], "Pilot facts")

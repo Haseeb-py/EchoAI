@@ -102,7 +102,8 @@ try {
   await agent.page.goto(site + "/dashboard/leads/" + fixture.lead);
   await agent.page.getByRole("heading", { name: /Lead score \d+\/100/ }).waitFor();
   await agent.page.getByText("lead-rules-v1", { exact: false }).waitFor();
-  await agent.page.getByRole("button", { name: "Recalculate score" }).click();
+  assert.equal(await agent.page.getByRole("button", { name: "Recalculate score" }).count(), 0);
+  await api(`/leads/${fixture.lead}/score/recalculate`, agent.token, {});
   await agent.page.getByText("Score history", { exact: true }).click();
   assert.equal((await api(`/leads/${fixture.lead}/score`, agent.token)).history.length, 2);
 
@@ -113,7 +114,7 @@ try {
   await page.getByRole("heading", { name: /Lead score \d+\/100/ }).waitFor();
   await page.getByRole("button", { name: "Hide score details" }).click();
   assert.equal(await page.getByRole("heading", { name: /Lead score \d+\/100/ }).count(), 0);
-  console.log("PASS supervisor analytics, role restrictions, agent recalculation, and admin score details");
+  console.log("PASS supervisor analytics, role restrictions, read-only score UI, and recalculation API");
 } finally {
   await browser.close();
 }

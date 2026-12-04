@@ -170,9 +170,16 @@ async def process_next_job(session_factory=SessionLocal) -> bool:
 
 async def run_post_call_jobs() -> None:
     while True:
+        # The job uses synchronous SQLAlchemy. In particular, waiting for
+        # a pooled connection must not block HTTP requests from returning one.
+        job = asyncio.create_task(asyncio.to_thread(lambda: asyncio.run(process_next_job())))
         try:
-            if await process_next_job():
+            if await asyncio.shield(job):
                 continue
+        except asyncio.CancelledError:
+            # Let the current transaction finish before the worker stops.
+            await asyncio.gather(job, return_exceptions=True)
+            raise
         except Exception:
             logger.exception("Unable to process post-call analysis job")
         await asyncio.sleep(2)

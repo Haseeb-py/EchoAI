@@ -3,15 +3,16 @@ from datetime import datetime
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
 from app.models.campaign import Campaign
-from app.models.operations import Call
+from app.models.operations import Call, Lead
 from app.models.persona import Persona
 from app.models.script import Script
 from app.core.time import utcnow
-from app.schemas.campaign import CAMPAIGN_STATUSES, CampaignCreate, CampaignOut, CampaignUpdate
+from app.schemas.campaign import CAMPAIGN_STATUSES, CampaignCreate, CampaignListItem, CampaignOut, CampaignUpdate
 
 router = APIRouter(prefix="/campaigns")
 
@@ -121,9 +122,14 @@ def _stop_active_calls(db: Session, campaign: Campaign) -> None:
         finalize_interrupted_call(db, call, campaign_stopped=True)
 
 
-@router.get("", response_model=list[CampaignOut])
+@router.get("", response_model=list[CampaignListItem])
 def list_campaigns(db: Session = Depends(get_db), _user=Depends(require_admin)):
-    return db.query(Campaign).order_by(Campaign.created_at.desc()).all()
+    lead_counts = dict(db.query(Lead.campaign_id, func.count(Lead.id)).group_by(Lead.campaign_id).all())
+    return [
+        CampaignListItem(**CampaignOut.model_validate(campaign).model_dump(),
+                         lead_count=lead_counts.get(campaign.id, 0))
+        for campaign in db.query(Campaign).order_by(Campaign.created_at.desc()).all()
+    ]
 
 
 @router.post("", response_model=CampaignOut, status_code=status.HTTP_201_CREATED)

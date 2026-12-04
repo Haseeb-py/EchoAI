@@ -54,3 +54,13 @@ The script writes `alert.png`, `takeover.png`, and `audit.png` under `%TEMP%\ech
 The 2026-11-29 live run passed in Microsoft Edge against the configured LiveKit and Deepgram services. It verified alert delivery without refresh, sentiment ordering, observer RTP, private guidance, mute and hold, supervisor playback and publishing, audible supervisor speech at the customer, continued customer transcription without AI replies, resolution and actor attribution, and supervisor termination of the live session.
 
 Supporting checks passed with 71 backend tests, 20 voice-worker tests, and a standalone TypeScript check. The live run log and screenshots are in the acceptance evidence directory above.
+
+## No-charge handoff regression
+
+The loopback fixture uses two tabs in one browser profile: the agent uses `127.0.0.1:13000` and the supervisor uses `localhost:13000`. It sends actual WebRTC audio through a local LiveKit server. The two synthetic audio cues produce deterministic test transcripts; Deepgram, Groq, telephony, and hosted LiveKit are not used.
+
+To reproduce, use a disposable folder and fixture-only credentials. Start local LiveKit on `127.0.0.1:17880` (RTC/TCP 17881 and RTC/UDP 17882), then start the backend on 18000, `tools/module6_local_voice_worker.py` with the worker Python on 18081, and Next.js on 13000. Point Next to `ECHOAI_BACKEND_ORIGIN=http://127.0.0.1:18000`. Configure both services with the same local LiveKit key and secret and the same internal secret. Set the worker's `LIVEKIT_URL=ws://127.0.0.1:17880`, `ECHOAI_BACKEND_URL=http://127.0.0.1:18000`, and both provider keys to `mock-key`. Point the backend's `VOICE_WORKER_URL` at port 18081, disable dotenv loading, and leave its provider keys unset.
+
+Seed `tools/seed_module6_e2e.py` with `PYTHONPATH` set to the backend directory and `DATABASE_URL` pointing to an isolated `echoai-module6-e2e.db`. Save the seed output as `fixture.json` in that folder. Set `ECHOAI_MODULE6_FIXTURE_DIR` to the folder and `ECHOAI_PLAYWRIGHT_PREFIX` to a directory with Playwright Core installed. In the same shell, export the local LiveKit URL and fixture credentials and run `node tools/module6_local_e2e.mjs`. Seed a new fixture before repeating the run.
+
+The December 3, 2026 local run passed threshold-to-alert delivery in both browser tabs, listening and private coaching, mute and hold controls, failed confirmation before joining, recovery after denied supervisor microphone access, and successful retry. It verified non-silent audio in both directions after takeover, continued customer transcription without an AI reply, resolution history, and supervisor termination. The test used real WebRTC and fixture speech providers; it did not certify a hosted speech or production deployment.

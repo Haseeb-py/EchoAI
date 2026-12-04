@@ -13,7 +13,7 @@ from app.core.config import settings, validate_production_config
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
 from app.api.routes import auth, scripts, personas, campaigns, agent, users, operations, voice, preferences, system_settings, voice_sessions
-from app.api.routes import crm
+from app.api.routes import crm, knowledge
 from app.models import campaign, persona, script, user  # noqa: F401
 from app.models import operations as operations_models  # noqa: F401
 from app.models import preference as preference_model  # noqa: F401
@@ -24,6 +24,7 @@ from app.models import voice_turn_receipt as voice_turn_receipt_model  # noqa: F
 from app.models import cognitive as cognitive_model  # noqa: F401
 from app.models import sales as sales_model  # noqa: F401
 from app.services.post_call import run_post_call_jobs
+from app.services.knowledge import backfill_knowledge
 from app.api.routes.system_settings import get_system_setting
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,7 @@ def ensure_operational_columns():
             "completed_by": "VARCHAR(36)",
         },
         "post_call_jobs": {"stop_media": "INTEGER NOT NULL DEFAULT 0", "attempts": "INTEGER NOT NULL DEFAULT 0"},
+        "knowledge_entries": {"script_id": "VARCHAR(36)", "filename": "VARCHAR(200)"},
         "escalation_alerts": {
             "acknowledged_at": "DATETIME",
             "resolved_at": "DATETIME",
@@ -110,6 +112,7 @@ def ensure_operational_columns():
                     connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}"))
         connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_follow_up_source_call ON follow_ups (source_call_id)"))
         connection.execute(text("CREATE INDEX IF NOT EXISTS ix_leads_suppressed_contact ON leads (suppressed_contact)"))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_knowledge_entries_script_id ON knowledge_entries (script_id)"))
         duplicate_turn = connection.execute(text(
             "SELECT 1 FROM call_turns GROUP BY call_id, sequence HAVING COUNT(*) > 1 LIMIT 1"
         )).first()
@@ -127,6 +130,7 @@ ensure_operational_columns()
 async def lifespan(_app: FastAPI):
     with SessionLocal() as db:
         get_system_setting(db)
+        backfill_knowledge(db)
     processor = asyncio.create_task(run_post_call_jobs())
     try:
         yield
@@ -155,6 +159,7 @@ app.include_router(agent.router, prefix="/api", tags=["agent"])
 app.include_router(operations.admin_router, prefix="/api/admin", tags=["operations-admin"])
 app.include_router(operations.router, prefix="/api", tags=["operations"])
 app.include_router(crm.router, prefix="/api", tags=["crm"])
+app.include_router(knowledge.router, prefix="/api", tags=["knowledge"])
 app.include_router(voice.router, prefix="/api", tags=["temporary-voice"])
 app.include_router(voice_sessions.router, prefix="/api", tags=["voice-sessions"])
 app.include_router(preferences.router, prefix="/api", tags=["supervisor-preferences"])

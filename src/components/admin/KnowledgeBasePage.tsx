@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -23,7 +23,7 @@ import { AdminHeader, AdminSidebar } from "@/components/admin/AdminNavigation";
 import { AdminFormField, AdminMessage, AdminPanel, AdminSelectField, AdminStatCard } from "@/components/admin/AdminScreenShell";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/ui-components";
-import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api-client";
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut, apiRequest } from "@/lib/api-client";
 import { getStoredAuthToken } from "@/lib/auth";
 
 type KnowledgeCategory = "Product Info" | "FAQ" | "Objection" | "Pricing" | "Policy";
@@ -32,6 +32,8 @@ type KnowledgeStatus = "Draft" | "Published" | "Needs Review";
 type KnowledgeItem = {
   id: string;
   campaignId: string | null;
+  scriptId: string | null;
+  filename: string | null;
   title: string;
   category: KnowledgeCategory;
   status: KnowledgeStatus;
@@ -45,6 +47,8 @@ const statuses: KnowledgeStatus[] = ["Draft", "Published", "Needs Review"];
 type KnowledgeApiRecord = {
   id: string;
   campaign_id: string | null;
+  script_id: string | null;
+  filename: string | null;
   title: string;
   category: string;
   content: string;
@@ -53,6 +57,14 @@ type KnowledgeApiRecord = {
 };
 
 type CampaignRecord = { id: string; name: string; status: string };
+type ScriptRecord = { id: string; title: string };
+
+function scopePayload(scope: string) {
+  return {
+    campaign_id: scope === "All Campaigns" || scope.startsWith("script:") ? null : scope,
+    script_id: scope.startsWith("script:") ? scope.slice(7) : null,
+  };
+}
 
 function toUiStatus(status: KnowledgeApiRecord["status"]): KnowledgeStatus {
   return status === "published" ? "Published" : status === "needs_review" ? "Needs Review" : "Draft";
@@ -66,10 +78,12 @@ function toKnowledgeItem(record: KnowledgeApiRecord): KnowledgeItem {
   return {
     id: record.id,
     campaignId: record.campaign_id,
+    scriptId: record.script_id,
+    filename: record.filename,
     title: record.title,
     category: categories.includes(record.category as KnowledgeCategory) ? record.category as KnowledgeCategory : "FAQ",
     status: toUiStatus(record.status),
-    campaign: record.campaign_id || "All Campaigns",
+    campaign: record.script_id ? `script:${record.script_id}` : record.campaign_id || "All Campaigns",
     summary: record.content,
     updatedAt: new Date(record.updated_at).toLocaleDateString(),
   };
@@ -86,6 +100,10 @@ const categoryIcons = {
 export default function KnowledgeBasePage() {
   const [items, setItems] = useState<KnowledgeItem[]>([]);
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
+  const [scripts, setScripts] = useState<ScriptRecord[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<KnowledgeCategory | "All">("All");
   const [statusFilter, setStatusFilter] = useState<KnowledgeStatus | "All">("All");
@@ -105,13 +123,15 @@ export default function KnowledgeBasePage() {
   const loadItems = async () => {
     try {
       const token = getStoredAuthToken();
-      const [records, campaignRecords] = await Promise.all([
+      const [records, campaignRecords, scriptRecords] = await Promise.all([
         apiGet<KnowledgeApiRecord[]>("/api/knowledge", token),
         apiGet<CampaignRecord[]>("/api/admin/campaigns", token),
+        apiGet<ScriptRecord[]>("/api/admin/scripts", token),
       ]);
       const nextItems = records.map(toKnowledgeItem);
       setItems(nextItems);
       setCampaigns(campaignRecords);
+      setScripts(scriptRecords);
       setSelectedItemId((current) => current || nextItems[0]?.id || null);
       setMessage(nextItems.length ? "Knowledge base loaded from the backend." : "No knowledge entries yet. Create one to make it available for review or retrieval.");
     } catch (error) {
@@ -142,6 +162,7 @@ export default function KnowledgeBasePage() {
   const publishedCount = items.filter((item) => item.status === "Published").length;
   const reviewCount = items.filter((item) => item.status === "Needs Review").length;
   const draftCount = items.filter((item) => item.status === "Draft").length;
+  const editingDocument = items.find(item => item.id === editingId)?.filename;
   const campaignStatusById = useMemo(() => new Map(campaigns.map((campaign) => [campaign.id, campaign.status])), [campaigns]);
   const isHistoricalScope = (campaignId: string | null) => campaignId !== null && ["completed", "archived"].includes(campaignStatusById.get(campaignId) || "");
   const availableCampaigns = useMemo(
@@ -150,6 +171,8 @@ export default function KnowledgeBasePage() {
   );
 
   const resetForm = () => {
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
     setEditingId(null);
     setOpenMenuId(null);
     setForm({
@@ -167,8 +190,12 @@ export default function KnowledgeBasePage() {
     const cleanSummary = form.summary.trim();
     const cleanCampaign = form.campaign.trim();
 
-    if (!cleanTitle || !cleanSummary || !cleanCampaign) {
-      setMessage("Please enter title, campaign scope, and knowledge content before saving.");
+    if (!cleanTitle || (!cleanSummary && !file && !editingDocument) || !cleanCampaign) {
+      setMessage("Enter a title and either upload a document or write a knowledge note.");
+      return;
+    }
+    if ((file || editingDocument) && cleanCampaign === "All Campaigns") {
+      setMessage("Documents must be associated with a campaign or script.");
       return;
     }
     if (cleanCampaign !== "All Campaigns" && isHistoricalScope(cleanCampaign)) {
@@ -176,11 +203,25 @@ export default function KnowledgeBasePage() {
       return;
     }
 
-    const payload = { title: cleanTitle, category: form.category, status: toApiStatus(form.status), content: cleanSummary, campaign_id: cleanCampaign === "All Campaigns" ? null : cleanCampaign };
+    const metadata = { title: cleanTitle, category: form.category, status: toApiStatus(form.status), ...scopePayload(cleanCampaign) };
     try {
-      const saved = editingId
-        ? await apiPut<KnowledgeApiRecord>(`/api/knowledge/${editingId}`, payload, getStoredAuthToken())
-        : await apiPost<KnowledgeApiRecord>("/api/knowledge", payload, getStoredAuthToken());
+      setSaving(true);
+      const token = getStoredAuthToken();
+      let saved: KnowledgeApiRecord;
+      if (file) {
+        const body = new FormData();
+        body.set("file", file);
+        body.set("metadata", JSON.stringify(metadata));
+        saved = await apiRequest<KnowledgeApiRecord>(
+          editingId ? `/api/knowledge/${editingId}/document` : "/api/knowledge/documents",
+          { method: editingId ? "PUT" : "POST", body }, token,
+        );
+      } else if (editingId) {
+        saved = await apiPut<KnowledgeApiRecord>(`/api/knowledge/${editingId}`,
+          editingDocument ? metadata : { ...metadata, content: cleanSummary }, token);
+      } else {
+        saved = await apiPost<KnowledgeApiRecord>("/api/knowledge", { ...metadata, content: cleanSummary }, token);
+      }
       const nextItem = toKnowledgeItem(saved);
       setItems((current) => editingId ? current.map((item) => item.id === editingId ? nextItem : item) : [nextItem, ...current]);
       setSelectedItemId(nextItem.id);
@@ -188,6 +229,8 @@ export default function KnowledgeBasePage() {
       resetForm();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to save the knowledge item.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -199,6 +242,8 @@ export default function KnowledgeBasePage() {
     setSelectedItemId(item.id);
     setOpenMenuId(null);
     setEditingId(item.id);
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
     setForm({
       title: item.title,
       category: item.category,
@@ -246,12 +291,16 @@ export default function KnowledgeBasePage() {
   };
 
   const duplicateItem = async (item: KnowledgeItem) => {
-    if (isHistoricalScope(item.campaignId)) {
+    if (item.filename || isHistoricalScope(item.campaignId)) {
+      if (item.filename) {
+        setMessage("Upload a new copy from the original document if this reference is needed in another scope.");
+        return;
+      }
       setMessage("This knowledge belongs to completed or archived campaign history. Create new guidance in an active campaign instead.");
       return;
     }
     try {
-      const saved = await apiPost<KnowledgeApiRecord>("/api/knowledge", { title: `${item.title} Copy`, category: item.category, status: "draft", content: item.summary, campaign_id: item.campaign === "All Campaigns" ? null : item.campaign }, getStoredAuthToken());
+      const saved = await apiPost<KnowledgeApiRecord>("/api/knowledge", { title: `${item.title} Copy`, category: item.category, status: "draft", content: item.summary, ...scopePayload(item.campaign) }, getStoredAuthToken());
       const nextItem = toKnowledgeItem(saved);
       setItems((current) => [nextItem, ...current]);
       setSelectedItemId(nextItem.id);
@@ -360,7 +409,7 @@ export default function KnowledgeBasePage() {
                   </label>
 
                   <label className="block">
-                    <span className="mb-2 block text-[10px] font-semibold uppercase tracking-[0.16em] text-white/42">Campaign Scope</span>
+                    <span className="mb-2 block text-[10px] font-semibold uppercase tracking-[0.16em] text-white/42">Campaign or script scope</span>
                     <select
                       value={form.campaign}
                       onChange={(event) => setForm((current) => ({ ...current, campaign: event.target.value }))}
@@ -372,13 +421,24 @@ export default function KnowledgeBasePage() {
                           {campaign.name} ({campaign.status})
                         </option>
                       ))}
+                      {scripts.map(script => <option key={`script:${script.id}`} value={`script:${script.id}`}>Script: {script.title}</option>)}
                     </select>
                   </label>
-                  <AdminFormField label="Knowledge Content" value={form.summary} onChange={(value) => setForm((current) => ({ ...current, summary: value }))} lines={5} />
+                  <label className="block text-sm text-white/75">
+                    {editingDocument ? "Replace document" : "Upload document (optional)"}
+                    <input ref={fileInput} type="file" accept=".pdf,.docx,.txt,.md"
+                      onChange={event => setFile(event.target.files?.[0] ?? null)}
+                      className="mt-2 block w-full rounded border border-white/15 p-2" />
+                    <span className="mt-1 block text-xs text-white/55">PDF with selectable text, DOCX, TXT, or Markdown. Up to 2 MiB.</span>
+                  </label>
+                  {editingDocument || file
+                    ? <p className="text-xs text-white/60">{file?.name ?? editingDocument}. Only published sources are used for live answers.</p>
+                    : <AdminFormField label="Knowledge Content" value={form.summary} onChange={(value) => setForm((current) => ({ ...current, summary: value }))} lines={5} />}
 
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="submit"
+                      disabled={saving}
                       className="!h-12 flex-1 !rounded-[12px] !bg-[#b9b7ff] !text-[13px] !font-semibold !uppercase !tracking-[0.12em] !text-[#20264b]"
                       leftIcon={editingId ? <Pencil size={15} strokeWidth={2.2} aria-hidden="true" /> : <Plus size={15} strokeWidth={2.2} aria-hidden="true" />}
                     >
@@ -472,9 +532,11 @@ export default function KnowledgeBasePage() {
                               {item.status}
                             </Badge>
                           </div>
-                          <p className="mt-3 text-[13px] leading-6 text-white/58">{item.summary}</p>
+                          <p className="mt-3 text-[13px] leading-6 text-white/58">{item.summary.slice(0, 240)}{item.summary.length > 240 ? "…" : ""}</p>
                           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[12px] text-white/42">
-                            <span>Campaign: {item.campaign}</span>
+                            <span>{item.scriptId ? `Script: ${scripts.find(script => script.id === item.scriptId)?.title ?? item.scriptId}`
+                              : `Campaign: ${campaigns.find(campaign => campaign.id === item.campaignId)?.name ?? item.campaign}`}</span>
+                            {item.filename && <span>{item.filename}</span>}
                             <span>Updated: {item.updatedAt}</span>
                             <span>{item.status === "Published" ? "AI-ready" : "Not AI-ready yet"}</span>
                           </div>
@@ -525,7 +587,7 @@ export default function KnowledgeBasePage() {
                                   }}
                                 />
                                 <MenuAction icon={<Pencil size={14} strokeWidth={2} aria-hidden="true" />} label="Edit item" onClick={() => editItem(item)} />
-                                <MenuAction icon={<Copy size={14} strokeWidth={2} aria-hidden="true" />} label="Duplicate item" onClick={() => duplicateItem(item)} />
+                                {!item.filename && <MenuAction icon={<Copy size={14} strokeWidth={2} aria-hidden="true" />} label="Duplicate item" onClick={() => duplicateItem(item)} />}
                                 <div className="my-1 h-px bg-white/[0.08]" />
                                 <MenuAction icon={<CheckCircle2 size={14} strokeWidth={2} aria-hidden="true" />} label="Mark published" onClick={() => updateStatus(item.id, "Published")} />
                                 <MenuAction icon={<Sparkles size={14} strokeWidth={2} aria-hidden="true" />} label="Mark for review" onClick={() => updateStatus(item.id, "Needs Review")} />
@@ -535,6 +597,19 @@ export default function KnowledgeBasePage() {
                           </div>
                         </div>
                       </div>
+                      {selectedItemId === item.id && (
+                        <div className="mt-4 border-t border-white/10 pt-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/65">
+                            <span>{item.filename ? "Extracted document text" : "Full knowledge note"}</span>
+                            {item.filename && <button type="button" className="text-indigo-300 underline" onClick={() =>
+                              void apiDownload(`/api/knowledge/${item.id}/document`, item.filename ?? "document", getStoredAuthToken())
+                                .catch(error => setMessage(error instanceof Error ? error.message : "Unable to download the original."))}>
+                              Download original
+                            </button>}
+                          </div>
+                          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-3 text-xs leading-6 text-white/75">{item.summary}</pre>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

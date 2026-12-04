@@ -27,6 +27,7 @@ type CampaignRecord = {
   status: string;
   script_id?: string | null;
   persona_id?: string | null;
+  lead_count?: number;
 };
 
 const fallbackCampaigns: CampaignRecord[] = [];
@@ -94,7 +95,7 @@ export default function CampaignsPage() {
         ...campaign,
         statusLabel,
         setup: setupScore,
-        leads: "-",
+        leads: campaign.lead_count ?? "—",
         persona: campaign.persona_id ? "Linked" : "Unassigned",
       };
     });

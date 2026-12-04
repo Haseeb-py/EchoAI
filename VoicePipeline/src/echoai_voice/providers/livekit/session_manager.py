@@ -89,6 +89,21 @@ class LiveKitSessionManager:
             self._status.connection = ConnectionState.DISCONNECTED
             return self._status
 
+    async def remove_participant(self, identity: str) -> None:
+        """Disconnect the displaced participant from the room server-side."""
+        from aiohttp import ClientTimeout
+        from livekit import api
+
+        async with api.LiveKitAPI(
+            self._config.url, self._config.api_key, self._config.api_secret,
+            timeout=ClientTimeout(total=3), failover=False,
+        ) as service:
+            try:
+                await service.room.remove_participant(api.RoomParticipantIdentity(room=self._config.room_name, identity=identity))
+            except api.TwirpError as error:
+                if error.code != "not_found":
+                    raise
+
     def mark_listening(self) -> None:
         """Update the local status to listening mode."""
 

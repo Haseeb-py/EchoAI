@@ -23,7 +23,7 @@ export function AdminScreenShell({
     <div className="min-h-screen overflow-x-hidden bg-[#080A13] text-white">
       <div className="flex min-h-screen bg-[radial-gradient(circle_at_24%_12%,rgba(118,107,255,0.14),transparent_34%),radial-gradient(circle_at_88%_20%,rgba(242,167,250,0.08),transparent_30%),#0D0F1A]">
         <AdminSidebar activeKey={activeKey} />
-        <main className="flex-1">
+        <main className={activeKey === "analytics" ? "min-w-0 flex-1" : "flex-1"}>
           <AdminHeader contextLabel={contextLabel} primaryActionLabel="Open Campaigns" primaryActionHref="/admin/campaigns" showInviteAction={false} />
           <section className="px-5 pb-8 pt-5 md:px-6">
             <div className="mb-5 flex flex-wrap items-start justify-between gap-4">

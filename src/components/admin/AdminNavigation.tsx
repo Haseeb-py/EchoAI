@@ -291,6 +291,11 @@ export function AdminHeader({
         <span className="rounded-full border border-[#8f92ff]/22 bg-[#8f92ff]/10 px-3 py-1 text-[#cfd2ff]">
           Admin Mode
         </span>
+        {process.env.NEXT_PUBLIC_ECHOAI_DEMO_MODE === "1" && (
+          <span className="rounded-full border border-sky-300/25 bg-sky-300/10 px-3 py-1 text-sky-200">
+            Demo workspace
+          </span>
+        )}
         <span className="rounded-full border border-[#f6c56f]/20 bg-[#f6c56f]/8 px-3 py-1 text-[#f8dc9b]">
           {contextLabel}
         </span>

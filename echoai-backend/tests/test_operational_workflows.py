@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import jwt
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -113,6 +114,78 @@ class OperationalWorkflowTests(unittest.TestCase):
         report = self.client.get("/api/admin/reports/calls.csv")
         self.assertEqual(report.status_code, 200)
         self.assertIn("bad service", report.text)
+
+    def test_document_upload_retrieves_scoped_evidence_on_the_live_callback(self):
+        def upload(title, raw, **scope):
+            return self.client.post("/api/knowledge/documents", data={"metadata": json.dumps({
+                "title": title, "category": "Policy", "status": "published", **scope,
+            })}, files={"file": ("policy.md", raw)})
+
+        original = b"The cancellation fee for an annual membership is EUR 27."
+        campaign_scope = {"campaign_id": self.active_campaign.id}
+        entry = upload("Annual cancellation", original, **campaign_scope)
+        self.assertEqual(entry.status_code, 201, entry.text)
+        entry_id = entry.json()["id"]
+        self.assertEqual(upload("Other campaign", b"The cancellation fee is EUR 999.",
+                                campaign_id=self.draft_campaign.id).status_code, 201)
+        self.assertEqual(upload("Not scoped", original).status_code, 422)
+        self.assertEqual(self.client.get(f"/api/knowledge/{entry_id}/document").content, original)
+
+        self.current_user = self.agent
+        self.assertEqual(upload("Unauthorized", original, **campaign_scope).status_code, 403)
+        self.assertEqual(self.client.get(f"/api/knowledge/{entry_id}/document").status_code, 403)
+        call = self.client.post("/api/calls", json={**campaign_scope, "lead_id": self.lead.id})
+        self.assertEqual(call.status_code, 201, call.text)
+        path = f"/api/voice/sessions/internal/{call.json()['id']}/customer-turn"
+
+        def callback(text, sequence):
+            with patch("app.api.routes.voice_sessions.settings", SimpleNamespace(voice_worker_secret="test-worker")):
+                response = self.client.post(path, json={"text": text, "turn_id": str(sequence)},
+                                            headers={"X-EchoAI-Voice-Secret": "test-worker"})
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        found = callback("What is the cancellation fee for annual membership?", 1)
+        self.assertEqual([result["id"] for result in found["approved_knowledge"]], [entry_id])
+        self.assertIn("EUR 27", found["approved_knowledge"][0]["content"])
+        self.assertFalse(found["knowledge_lookup_missing"])
+        miss = callback("What is the satellite battery warranty?", 2)
+        self.assertEqual(miss["approved_knowledge"], [])
+        self.assertTrue(miss["knowledge_lookup_missing"])
+
+        self.current_user = self.admin
+        replacement = self.client.put(f"/api/knowledge/{entry_id}/document", data={"metadata": json.dumps({
+            "title": "Annual cancellation", "category": "Policy", "status": "published", **campaign_scope,
+        })}, files={"file": ("new-policy.txt", b"The cancellation fee for an annual membership is EUR 31.")})
+        self.assertEqual(replacement.status_code, 200, replacement.text)
+        new = callback("What is the cancellation fee for annual membership?", 3)["approved_knowledge"]
+        self.assertEqual(len(new), 1)
+        self.assertIn("EUR 31", new[0]["content"])
+        self.assertNotIn("EUR 27", new[0]["content"])
+        self.assertEqual(self.client.delete(f"/api/knowledge/{entry_id}").status_code, 204)
+        self.assertEqual(callback("What is the cancellation fee for annual membership?", 4)["approved_knowledge"], [])
+
+    def test_script_document_is_visible_only_to_the_attached_campaign_when_published(self):
+        from app.models.script import Script
+        from app.services.knowledge import retrieve_knowledge
+
+        script_id = str(uuid4())
+        with self.Session() as db:
+            db.add(Script(id=script_id, title="Policy sales script", content="Script fixture"))
+            db.get(Campaign, self.active_campaign.id).script_id = script_id
+            db.commit()
+        response = self.client.post("/api/knowledge/documents", data={"metadata": json.dumps({
+            "title": "Warranty terms", "script_id": script_id,
+        })}, files={"file": ("policy.txt", b"The dashboard warranty is two years.")})
+        self.assertEqual(response.status_code, 201, response.text)
+        entry_id = response.json()["id"]
+        with self.Session() as db:
+            self.assertEqual(retrieve_knowledge(db, self.active_campaign.id, script_id, "dashboard warranty"), [])
+        self.assertEqual(self.client.put(f"/api/knowledge/{entry_id}", json={"status": "published"}).status_code, 200)
+        with self.Session() as db:
+            results = retrieve_knowledge(db, self.active_campaign.id, script_id, "dashboard warranty")
+            self.assertEqual([(result["id"], result["scope"]) for result in results], [(entry_id, "script")])
+            self.assertEqual(retrieve_knowledge(db, self.draft_campaign.id, None, "dashboard warranty"), [])
 
     def test_lead_cannot_have_multiple_active_calls(self):
         first = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})

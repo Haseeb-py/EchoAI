@@ -50,20 +50,26 @@ class TurnResponse(BaseModel):
     suggested_reply: str | None
     escalation: dict | None
     retrieval_context: list[dict] = []
+    knowledge_lookup_missing: bool = False
     cognitive: dict | None = None
     llm_prompt: str
 
 
-class KnowledgeCreate(BaseModel):
+class KnowledgeMetadata(BaseModel):
     campaign_id: str | None = None
+    script_id: str | None = None
     title: str = Field(min_length=2, max_length=200)
     category: str = Field(default="faq", min_length=2, max_length=80)
-    content: str = Field(min_length=2, max_length=10000)
     status: Literal["draft", "published", "needs_review"] = "draft"
+
+
+class KnowledgeCreate(KnowledgeMetadata):
+    content: str = Field(min_length=2, max_length=10000)
 
 
 class KnowledgeUpdate(BaseModel):
     campaign_id: str | None = None
+    script_id: str | None = None
     title: str | None = Field(default=None, min_length=2, max_length=200)
     category: str | None = Field(default=None, min_length=2, max_length=80)
     content: str | None = Field(default=None, min_length=2, max_length=10000)

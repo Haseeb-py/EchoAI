@@ -40,7 +40,11 @@ export default function LandingPage() {
               </Link>
             ))}
           </nav>
-
+          {process.env.NEXT_PUBLIC_ECHOAI_DEMO_MODE === "1" && (
+            <span className="ml-auto rounded-full border border-sky-300/25 bg-sky-300/10 px-3 py-1 text-[10px] font-semibold text-sky-200">
+              Demo workspace
+            </span>
+          )}
         </header>
         <section className="mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-10 px-8 pb-14 pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:items-stretch lg:pb-20 lg:pt-16">
           <div>

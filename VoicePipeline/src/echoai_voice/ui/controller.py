@@ -307,6 +307,10 @@ class VoiceUiController:
             self._publish_status()
             return self.snapshot()
 
+    async def disconnect_displaced_agent(self) -> None:
+        if self._browser_identity:
+            await self.session_manager.remove_participant(self._browser_identity)
+
     async def cancel_supervisor_takeover(self, participant_identity: str) -> None:
         async with self._lock:
             if not self._supervisor_takeover or self._takeover_identity != participant_identity:

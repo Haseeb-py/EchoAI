@@ -6,15 +6,17 @@ import { createLocalAudioTrack, Room, RoomEvent, Track, type LocalAudioTrack } f
 import { apiGet, apiPost } from "@/lib/api-client";
 import { getStoredAuthToken } from "@/lib/auth";
 import { mergeVoiceEvents, type StoredVoiceEvent, type VoiceEvent } from "@/lib/voice-events";
+import type { CallSupervision } from "@/lib/call-supervision";
 
 type VoiceSession = { id: string; call_id: string; room_name: string; status: string; livekit_url: string; participant_token: string };
 type LiveVoice = { session: { listening: string; speaking: string; persona: { name: string; voice: string; speech_rate: number } }; stream_id?: string; events: VoiceEvent[] };
 type CognitiveState = { intent: string; sentiment: string; emotion: string; intent_confidence?: number; emotion_confidence?: number; inference_ms?: number };
 type SalesState = { objection_type: string; buying_signal: string; commitment_confirmed: boolean; recommended_strategy?: string; inference_ms?: number };
-type CallState = { status?: string; takeover_active?: boolean; takeover_actor_id?: string | null };
 type SupervisorMessage = { id: string; message: string; created_at: string };
 
-export function LiveKitSessionPanel({ callId, mode = "agent" }: { callId: string | null; mode?: "agent" | "supervisor" | "observer" }) {
+export function LiveKitSessionPanel({ callId, mode = "agent", supervision }: {
+  callId: string | null; mode?: "agent" | "supervisor" | "observer"; supervision?: CallSupervision | null;
+}) {
   const roomRef = useRef<Room | null>(null);
   const audioHostRef = useRef<HTMLDivElement | null>(null);
   const [state, setState] = useState<"idle" | "connecting" | "connected" | "transferred" | "error">("idle");
@@ -82,27 +84,20 @@ export function LiveKitSessionPanel({ callId, mode = "agent" }: { callId: string
   }, [callId, state]);
 
   useEffect(() => {
-    if (!callId || (state !== "connected" && state !== "transferred") || mode !== "agent") return;
-    let cancelled = false;
-    const pollTakeover = async () => {
-      try {
-        const call = await apiGet<CallState>(`/api/calls/${callId}`, getStoredAuthToken());
-        if (!cancelled && state === "connected" && call.takeover_active) {
-          await roomRef.current?.localParticipant.setMicrophoneEnabled(false);
-          await roomRef.current?.disconnect();
-          roomRef.current = null;
-          setState("transferred");
-          setMessage("A supervisor has taken over this call. Your microphone and audio session were disconnected safely.");
-        } else if (!cancelled && state === "transferred" && call.status === "active" && !call.takeover_active) {
-          setState("idle");
-          setMessage("The handoff was cancelled. You can reconnect to the call.");
-        }
-      } catch { /* The normal live-event poll reports actionable transport errors. */ }
-    };
-    void pollTakeover();
-    const timer = window.setInterval(() => void pollTakeover(), 1000);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [callId, mode, state]);
+    if (mode !== "agent" || !supervision) return;
+    if (supervision.status !== "active" || supervision.takeover_active) {
+      const room = roomRef.current;
+      roomRef.current = null;
+      if (room) void room.disconnect();
+      setState("transferred");
+      setMessage(supervision.status !== "active"
+        ? "The call has ended. Its record is available in call history."
+        : "A supervisor has taken over this call. Your microphone and audio session are disconnected.");
+    } else if (state === "transferred") {
+      setState("idle");
+      setMessage("The handoff was cancelled. You can reconnect to the call.");
+    }
+  }, [mode, state, supervision]);
 
   // An unmount or browser refresh only ends the local transport. It must not
   // terminalize a call, because the same active call may legitimately reconnect.

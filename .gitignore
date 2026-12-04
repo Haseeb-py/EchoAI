@@ -36,6 +36,7 @@ devserver.err.log
 /echoai-backend/.venv_backend
 /echoai-backend/.env
 /echoai-backend/*.db
+/echoai-backend/.local-demo/
 /echoai-backend/**/__pycache__/
 /echoai-backend/**/*.pyc
 

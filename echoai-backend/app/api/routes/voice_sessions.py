@@ -27,6 +27,7 @@ from app.services.cognitive_intelligence import aggregate_call_experience, as_pa
 from app.services.sales_intelligence import aggregate_call_sales_intelligence, as_payload as sales_as_payload, persist_turn_sales_intelligence
 from app.services.escalation import create_escalation_if_needed
 from app.services.post_call import disconnect_call
+from app.services.knowledge import retrieve_knowledge
 from app.schemas.voice_session import VoiceSessionCreate, VoiceSessionOut, VoiceSessionStatusOut, SupervisorTakeoverSessionOut
 
 router = APIRouter(prefix="/voice/sessions")
@@ -240,9 +241,9 @@ def persist_live_customer_turn(call_id: str, payload: dict, x_echoai_voice_secre
         cognitive = as_payload(insight)
     except Exception:
         logger.warning("event=cognitive_inference_failed call_id=%s worker_turn_id=%s", call.id, worker_turn_id)
+    campaign = db.get(Campaign, call.campaign_id)
+    knowledge = retrieve_knowledge(db, campaign.id, campaign.script_id, text) if campaign else []
     try:
-        from app.api.routes.operations import _retrieve_knowledge
-        knowledge = _retrieve_knowledge(db, call.campaign_id, text)
         sales_insight, _sales_duplicate = persist_turn_sales_intelligence(db, call, turn, insight if cognitive else None, knowledge)
         sales = sales_as_payload(sales_insight)
     except Exception:
@@ -257,7 +258,7 @@ def persist_live_customer_turn(call_id: str, payload: dict, x_echoai_voice_secre
     )
     db.commit()
     try:
-        context = call_context(db, call)
+        context = call_context(db, call, approved_knowledge=knowledge)
     except ValueError as error:
         logger.error("event=campaign_context_unavailable call_id=%s turn_id=%s reason=%s", call_id, worker_turn_id, str(error))
         raise HTTPException(status_code=409, detail="Frozen campaign context is unavailable for this active call") from error
@@ -270,6 +271,8 @@ def persist_live_customer_turn(call_id: str, payload: dict, x_echoai_voice_secre
     context["escalation"] = (
         {"id": alert.id, "reason": alert.reason, "severity": alert.severity} if alert else None
     )
+    if alert:
+        context["knowledge_lookup_missing"] = False
     context["stage_transition"] = {
         "advanced": transition.advanced,
         "previous_node_id": transition.previous_node_id,
@@ -338,7 +341,6 @@ def create_voice_session(payload: VoiceSessionCreate, db: Session = Depends(get_
     else:
         session.status = "ready"
         session.ended_at = None
-        session.participant_identity = f"echoai-agent-{user.id}-{uuid4().hex[:8]}"
     db.commit()
     db.refresh(session)
     _start_worker(call, session, db)
@@ -346,7 +348,7 @@ def create_voice_session(payload: VoiceSessionCreate, db: Session = Depends(get_
     return VoiceSessionOut(
         id=session.id, call_id=session.call_id, room_name=session.room_name,
         participant_identity=session.participant_identity, status=session.status,
-        livekit_url=settings.livekit_url, participant_token=_issue_token(session.room_name, session.participant_identity),
+        livekit_url=settings.livekit_url, participant_token=_issue_token(session.room_name, session.participant_identity, ttl_seconds=60),
     )
 
 
