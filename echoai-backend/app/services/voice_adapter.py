@@ -71,9 +71,9 @@ async def transcribe_audio(audio: bytes, content_type: str) -> str:
         raise VoiceProviderError("Deepgram returned an unreadable transcription") from error
 
 
-async def generate_reply(prompt: str) -> str:
+async def generate_reply(prompt: str, *, max_tokens: int = 220) -> str:
     _require_groq_config()
-    payload = {"model": settings.groq_model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3, "max_tokens": 220}
+    payload = {"model": settings.groq_model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3, "max_tokens": max_tokens}
     async with httpx.AsyncClient(timeout=30) as client:
         response = await client.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {settings.groq_api_key}"}, json=payload)
     if response.is_error:

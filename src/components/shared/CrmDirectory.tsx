@@ -18,7 +18,7 @@ type Lead = {
   temperature: string; score: number | null;
 };
 type Directory = { total: number; items: Lead[] };
-type Option = { id: string; name: string; role: string; status: string };
+type Option = { id: string; name: string; role: string; status: string; email?: string };
 type Reminder = { id: string; lead_id: string; lead_name: string; note: string; due_at: string; priority: string };
 
 function ReminderInbox({ basePath }: { basePath: string }) {
@@ -65,6 +65,8 @@ export default function CrmDirectory({ basePath, admin = false }: { basePath: st
   const [campaigns, setCampaigns] = useState<Option[]>([]);
   const [agents, setAgents] = useState<Option[]>([]);
   const [form, setForm] = useState({ name: "", contact: "", campaign_id: "", assigned_agent_id: "" });
+  const [assignment, setAssignment] = useState({ campaign_id: "", agent_id: "" });
+  const [assignmentMessage, setAssignmentMessage] = useState("");
 
   useEffect(() => {
     let disposed = false;
@@ -113,23 +115,48 @@ export default function CrmDirectory({ basePath, admin = false }: { basePath: st
     });
   }
 
+  function assignCampaign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAssignmentMessage("");
+    void save(async () => {
+      const result = await apiPost<{ campaign_status: string; contacts_assigned: number }>(`/api/admin/campaigns/${assignment.campaign_id}/assignments`, { agent_id: assignment.agent_id }, getStoredAuthToken());
+      setAssignmentMessage(result.campaign_status === "active"
+        ? `Campaign assigned; ${result.contacts_assigned} unassigned contact(s) assigned. The agent can see it after refreshing.`
+        : `Campaign assigned; ${result.contacts_assigned} unassigned contact(s) assigned. Activate it before it appears to the agent.`);
+    });
+  }
+
   return <div className="space-y-4">
-    <ReminderInbox basePath={basePath} />
     {admin && <Card className="p-4">
-      <h2 className="mb-3 font-semibold">Create a lead</h2>
+      <h2 className="mb-3 font-semibold">Assign a campaign to an agent</h2>
+      <form onSubmit={assignCampaign} className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">Campaign<select className={crmControl} value={assignment.campaign_id} required onChange={event => setAssignment({ ...assignment, campaign_id: event.target.value })}>
+          <option value="">Select a campaign</option>{campaigns.map(item => <option key={item.id} value={item.id}>{item.name} ({item.status})</option>)}
+        </select></label>
+        <label className="grid gap-1 text-sm">Agent ({agents.length} active)<select className={crmControl} value={assignment.agent_id} required onChange={event => setAssignment({ ...assignment, agent_id: event.target.value })}>
+          <option value="">Select an agent</option>{agents.map(item => <option key={item.id} value={item.id}>{item.name} — {item.email}</option>)}
+        </select></label>
+        <button className={crmControl} disabled={busy} type="submit">Assign campaign</button>
+      </form>
+      {assignmentMessage && <p role="status" className="mt-3 text-sm text-white/70">{assignmentMessage}</p>}
+    </Card>}
+    {actionError && <p role="alert">{actionError}</p>}
+    <ReminderInbox basePath={basePath} />
+    {admin && <details className="rounded-xl border border-white/10 p-4">
+      <summary className="cursor-pointer font-semibold">Add a contact / test lead</summary>
+      <p className="mt-2 text-sm text-white/60">Real contacts require a name and phone number. For a quick browser-only test without a contact, use Quick Test in Voice Lab; it does not dial a phone number.</p>
       <form onSubmit={createLead} className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">Lead name<input className={crmControl} value={form.name} required minLength={2} maxLength={200} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
-        <label className="grid gap-1 text-sm">Contact<input className={crmControl} value={form.contact} maxLength={200} onChange={event => setForm({ ...form, contact: event.target.value })} /></label>
+        <label className="grid gap-1 text-sm">Phone number<input className={crmControl} type="tel" required minLength={7} maxLength={30} placeholder="+92 300 1234567" value={form.contact} onChange={event => setForm({ ...form, contact: event.target.value })} /></label>
         <label className="grid gap-1 text-sm">Lead campaign<select className={crmControl} value={form.campaign_id} required onChange={event => setForm({ ...form, campaign_id: event.target.value })}>
           <option value="">Select a campaign</option>{campaigns.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
         <label className="grid gap-1 text-sm">Initial owner<select className={crmControl} value={form.assigned_agent_id} onChange={event => setForm({ ...form, assigned_agent_id: event.target.value })}>
-          <option value="">Unassigned</option>{agents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          <option value="">Unassigned</option>{agents.map(item => <option key={item.id} value={item.id}>{item.name} — {item.email}</option>)}
         </select></label>
         <button className={crmControl} disabled={busy} type="submit">Create lead</button>
       </form>
-    </Card>}
-    {actionError && <p role="alert">{actionError}</p>}
+    </details>}
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm">Search by name or contact<input className={crmControl} value={search} maxLength={200} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
       <label className="grid gap-1 text-sm">Lead temperature<select className={crmControl} value={temperature} onChange={event => { setTemperature(event.target.value); setPage(1); }}>

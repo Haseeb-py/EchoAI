@@ -29,7 +29,7 @@ def sentiment_shares(counts: Counter) -> dict[str, float | None]:
 
 
 def summarize_calls(db: Session, start: date, end: date, campaign_id: str | None) -> dict:
-    query = select(Call).where(Call.started_at >= datetime.combine(start, time.min),
+    query = select(Call).where(Call.is_test.is_(False), Call.started_at >= datetime.combine(start, time.min),
                                Call.started_at < datetime.combine(end + timedelta(days=1), time.min))
     if campaign_id:
         query = query.where(Call.campaign_id == campaign_id)

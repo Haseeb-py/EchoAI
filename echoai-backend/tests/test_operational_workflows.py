@@ -86,6 +86,114 @@ class OperationalWorkflowTests(unittest.TestCase):
         from fastapi import HTTPException
         raise HTTPException(status_code=403, detail="Admin access required")
 
+    def test_explicit_campaign_assignment_without_leads(self):
+        session = self.Session()
+        campaign = Campaign(id=str(uuid4()), name="Assignment test", status="active")
+        session.add(campaign)
+        session.commit()
+        session.close()
+        path = f"/api/admin/campaigns/{campaign.id}/assignments"
+        self.assertEqual(self.client.post(path, json={"agent_id": self.agent.id}).status_code, 200)
+        self.assertEqual(self.client.post(path, json={"agent_id": self.agent.id}).status_code, 200)
+        self.assertEqual(self.client.post(path, json={"agent_id": self.supervisor.id}).status_code, 422)
+        self.assertEqual(self.client.post(f"/api/admin/campaigns/{self.draft_campaign.id}/assignments", json={"agent_id": self.agent.id}).status_code, 200)
+        self.current_user = self.agent
+        self.assertEqual(self.client.post(path, json={"agent_id": self.agent.id}).status_code, 403)
+        campaigns = self.client.get("/api/agent/campaigns")
+        self.assertEqual(campaigns.status_code, 200)
+        self.assertIn(campaign.id, [item["id"] for item in campaigns.json()])
+        self.assertNotIn(self.draft_campaign.id, [item["id"] for item in campaigns.json()])
+        leads = self.client.get("/api/agent/leads")
+        self.assertFalse(any(item["campaign_id"] == campaign.id for item in leads.json()))
+        self.assertEqual(self.client.get(f"/api/knowledge?campaign_id={campaign.id}").status_code, 200)
+
+    def test_campaign_numbers_are_validated_and_assigned_to_agent(self):
+        invalid = self.client.post("/api/admin/campaigns", json={"name": "Bad numbers", "contact_numbers": ["not a phone"]})
+        self.assertEqual(invalid.status_code, 422)
+        duplicate = self.client.post("/api/admin/campaigns", json={"name": "Duplicates", "contact_numbers": ["+1 202 555 0101", "+12025550101"]})
+        self.assertEqual(duplicate.status_code, 422)
+        response = self.client.post("/api/admin/campaigns", json={"name": "Phone contacts", "contact_numbers": ["+1 202 555 0101", "+1 202 555 0102"]})
+        self.assertEqual(response.status_code, 201)
+        campaign_id = response.json()["id"]
+        assignment = self.client.post(f"/api/admin/campaigns/{campaign_id}/assignments", json={"agent_id": self.agent.id})
+        self.assertEqual(assignment.status_code, 200)
+        self.assertEqual(assignment.json()["contacts_assigned"], 2)
+        self.assertEqual(self.client.post(f"/api/admin/campaigns/{campaign_id}/assignments", json={"agent_id": self.agent.id}).json()["contacts_assigned"], 0)
+        self.current_user = self.agent
+        leads = self.client.get("/api/agent/leads").json()
+        contacts = [lead for lead in leads if lead["campaign_id"] == campaign_id]
+        self.assertEqual({lead["contact"] for lead in contacts}, {"+12025550101", "+12025550102"})
+
+    def test_generate_campaign_script_is_admin_only_and_does_not_save(self):
+        draft = json.dumps({"nodes": [
+            {"type": "opening", "goal": "Introduce", "prompt": "Introduce the campaign."},
+            {"type": "closing", "goal": "Close", "prompt": "Agree on a next step."},
+        ]})
+        with patch("app.api.routes.scripts.generate_reply", new_callable=AsyncMock, return_value=draft) as provider:
+            response = self.client.post("/api/admin/scripts/generate", json={"campaign_id": self.draft_campaign.id, "instructions": "Keep it friendly"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["nodes"][0]["next_node_ids"], ["node_2"])
+            self.assertIn("Draft Campaign", provider.await_args.args[0])
+            self.assertEqual(provider.await_args.kwargs["max_tokens"], 900)
+            session = self.Session()
+            self.assertIsNone(session.get(Campaign, self.draft_campaign.id).script_id)
+            session.close()
+            self.current_user = self.agent
+            self.assertEqual(self.client.post("/api/admin/scripts/generate", json={"campaign_id": self.draft_campaign.id, "instructions": "Hello"}).status_code, 403)
+            self.assertEqual(provider.await_count, 1)
+        self.current_user = self.admin
+        with patch("app.api.routes.scripts.generate_reply", new_callable=AsyncMock, return_value="not JSON"):
+            self.assertEqual(self.client.post("/api/admin/scripts/generate", json={"campaign_id": self.draft_campaign.id, "instructions": "Hello"}).status_code, 502)
+        from app.services.voice_adapter import VoiceProviderError
+        with patch("app.api.routes.scripts.generate_reply", new_callable=AsyncMock, side_effect=VoiceProviderError("Groq is not configured")):
+            error = self.client.post("/api/admin/scripts/generate", json={"campaign_id": self.draft_campaign.id, "instructions": "Hello"})
+            self.assertEqual(error.status_code, 503)
+            self.assertIn("--demo-cloud", error.json()["detail"])
+
+    def test_setup_suggestions_are_review_only_and_admin_scoped(self):
+        payload = {"kind": "campaign", "campaign_name": "Admissions", "instructions": "Help applicants"}
+        draft = json.dumps({"name": "Admissions", "product": "Admissions guidance", "audience": "Applicants", "goal": "Discuss interests"})
+        with patch("app.api.routes.scripts.generate_reply", new_callable=AsyncMock, return_value=draft) as provider:
+            response = self.client.post("/api/admin/scripts/suggest", json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["audience"], "Applicants")
+            self.assertEqual(provider.await_args.kwargs["max_tokens"], 600)
+            self.current_user = self.agent
+            self.assertEqual(self.client.post("/api/admin/scripts/suggest", json=payload).status_code, 403)
+            self.assertEqual(provider.await_count, 1)
+        self.current_user = self.admin
+        objection = json.dumps({"category": "Fees", "trigger_terms": ["cost"], "response": "I can help verify the fee."})
+        with patch("app.api.routes.scripts.generate_reply", new_callable=AsyncMock, return_value=objection):
+            response = self.client.post("/api/admin/scripts/suggest", json={"kind": "objection", "instructions": "Concern about fees"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["trigger_terms"], ["cost"])
+        with patch("app.api.routes.scripts.generate_reply", new_callable=AsyncMock, return_value="bad response"):
+            self.assertEqual(self.client.post("/api/admin/scripts/suggest", json=payload).status_code, 502)
+
+    def test_scheduled_expiry_and_manual_removal_retain_history(self):
+        from app.api.routes.campaigns import expire_campaigns
+        today = utcnow().date()
+        session = self.Session()
+        campaign = session.get(Campaign, self.active_campaign.id)
+        campaign.end_date = today - timedelta(days=1)
+        session.commit()
+        session.close()
+        self.current_user = self.agent
+        self.assertNotIn(self.active_campaign.id, [item["id"] for item in self.client.get("/api/agent/campaigns").json()])
+        self.assertEqual(self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id}).status_code, 409)
+        session = self.Session()
+        self.assertEqual(expire_campaigns(session), 1)
+        self.assertEqual(session.get(Campaign, self.active_campaign.id).status, "archived")
+        self.assertIsNotNone(session.get(Lead, self.lead.id))
+        session.close()
+        self.current_user = self.admin
+        self.assertEqual(self.client.delete(f"/api/admin/campaigns/{self.draft_campaign.id}").status_code, 204)
+        session = self.Session()
+        self.assertEqual(session.get(Campaign, self.draft_campaign.id).status, "archived")
+        session.close()
+        bad_dates = self.client.post("/api/admin/campaigns", json={"name": "Bad dates", "start_date": "2030-02-02", "end_date": "2030-02-01"})
+        self.assertEqual(bad_dates.status_code, 422)
+
     def test_calls_require_active_campaign_and_completion_updates_lead(self):
         rejected = self.client.post("/api/calls", json={"campaign_id": self.draft_campaign.id})
         self.assertEqual(rejected.status_code, 409)
@@ -152,6 +260,9 @@ class OperationalWorkflowTests(unittest.TestCase):
         miss = callback("What is the satellite battery warranty?", 2)
         self.assertEqual(miss["approved_knowledge"], [])
         self.assertTrue(miss["knowledge_lookup_missing"])
+        self.assertEqual(miss["escalation"]["reason"], "Requested detail unavailable in approved knowledge")
+        replay = callback("What is the satellite battery warranty?", 2)
+        self.assertEqual(replay["escalation"]["id"], miss["escalation"]["id"])
 
         self.current_user = self.admin
         replacement = self.client.put(f"/api/knowledge/{entry_id}/document", data={"metadata": json.dumps({
@@ -294,9 +405,15 @@ class OperationalWorkflowTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/auth/session", headers=headers).status_code, 401)
 
     def test_campaign_history_cannot_be_deleted(self):
+        created = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id})
+        self.assertEqual(created.status_code, 201)
         response = self.client.delete(f"/api/admin/campaigns/{self.active_campaign.id}")
-        self.assertEqual(response.status_code, 409)
-        self.assertIn("retained", response.json()["detail"].lower())
+        self.assertEqual(response.status_code, 204)
+        session = self.Session()
+        self.assertEqual(session.get(Campaign, self.active_campaign.id).status, "archived")
+        self.assertIsNotNone(session.get(Lead, self.lead.id))
+        self.assertNotEqual(session.get(Call, created.json()["id"]).status, "active")
+        session.close()
 
     def test_closed_campaign_configuration_is_read_only(self):
         self.assertEqual(self.client.post(f"/api/admin/campaigns/{self.active_campaign.id}/complete").status_code, 200)
@@ -312,7 +429,7 @@ class OperationalWorkflowTests(unittest.TestCase):
     def test_closed_campaign_leads_are_read_only(self):
         self.assertEqual(self.client.post(f"/api/admin/campaigns/{self.active_campaign.id}/complete").status_code, 200)
         created = self.client.post("/api/admin/leads", json={
-            "campaign_id": self.active_campaign.id, "name": "Late lead", "contact": "late@example.com",
+            "campaign_id": self.active_campaign.id, "name": "Late lead", "contact": "+12025550101",
         })
         self.assertEqual(created.status_code, 409)
         updated = self.client.put(f"/api/admin/leads/{self.lead.id}", json={"status": "follow_up"})
@@ -374,6 +491,11 @@ class OperationalWorkflowTests(unittest.TestCase):
         ]})
         updated_script = self.client.put(f"/api/admin/scripts/{script.json()['id']}", json={"content": valid_content})
         self.assertEqual(updated_script.status_code, 200)
+        blocked_unassigned = self.client.post(f"/api/admin/campaigns/{draft.json()['id']}/activate")
+        self.assertEqual(blocked_unassigned.status_code, 409)
+        self.assertIn("active agent", blocked_unassigned.json()["detail"])
+        assignment = self.client.post(f"/api/admin/campaigns/{draft.json()['id']}/assignments", json={"agent_id": self.agent.id})
+        self.assertEqual(assignment.status_code, 200)
         activated = self.client.post(f"/api/admin/campaigns/{draft.json()['id']}/activate")
         self.assertEqual(activated.status_code, 200)
         self.assertEqual(activated.json()["status"], "active")
@@ -635,12 +757,63 @@ class OperationalWorkflowTests(unittest.TestCase):
     def test_admin_can_create_and_assign_a_lead_to_an_agent(self):
         created = self.client.post("/api/admin/leads", json={
             "campaign_id": self.active_campaign.id, "name": "Assigned Lead",
-            "contact": "assigned@example.com", "assigned_agent_id": self.agent.id,
+            "contact": "+12025550102", "assigned_agent_id": self.agent.id,
         })
         self.assertEqual(created.status_code, 201)
         leads = self.client.get("/api/agent/leads")
         self.assertEqual(leads.status_code, 200)
         self.assertTrue(any(lead["id"] == created.json()["id"] for lead in leads.json()))
+
+    def test_quick_test_needs_assigned_active_campaign_and_is_excluded_from_analytics(self):
+        self.current_user = self.agent
+        self.assertEqual(self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id}).status_code, 422)
+        self.assertEqual(self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "lead_id": self.lead.id, "is_test": True}).status_code, 422)
+        result = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "is_test": True})
+        self.assertEqual(result.status_code, 201)
+        self.assertTrue(result.json()["is_test"])
+        call_id = result.json()["id"]
+        turn = self.client.post(f"/api/calls/{call_id}/turns", json={"campaign_id": self.active_campaign.id, "sequence": 0, "speaker": "customer", "transcript": "Please tell me more about this campaign."})
+        self.assertEqual(turn.status_code, 200)
+        escalation = self.client.post(f"/api/calls/{call_id}/escalate", json={"note": "Quick test supervisor request"})
+        self.assertEqual(escalation.status_code, 200)
+        calls = self.client.get("/api/calls").json()
+        self.assertEqual(next(item for item in calls if item["id"] == call_id)["lead_name"], "Quick test (no lead)")
+        session = self.Session()
+        other = User(id=str(uuid4()), name="Other", email="other@example.com", hashed_password=self.password_hash, role="agent")
+        session.add(other)
+        session.commit()
+        session.close()
+        self.current_user = other
+        self.assertEqual(self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "is_test": True}).status_code, 403)
+        self.current_user = self.admin
+        overview = self.client.get("/api/analytics/overview").json()
+        self.assertEqual(overview["summary"]["calls"], 0)
+        self.assertEqual(self.client.get("/api/admin/analytics/campaigns").json()[0]["total_calls"], 0)
+
+    def test_missing_fee_triggers_supervisor_alert_and_safe_reply_without_creating_lead(self):
+        self.current_user = self.agent
+        call_id = self.client.post("/api/calls", json={"campaign_id": self.active_campaign.id, "is_test": True}).json()["id"]
+        with patch("app.api.routes.voice.synthesize_audio", new_callable=AsyncMock, return_value="") as tts, patch("app.api.routes.voice.generate_reply", new_callable=AsyncMock) as llm:
+            response = self.client.post(f"/api/voice/calls/{call_id}/text-turn", json={"campaign_id": self.active_campaign.id, "sequence": 0, "transcript": "What is the fee?"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["escalation"]["reason"], "Requested detail unavailable in approved knowledge")
+        self.assertIn("Would you like a supervisor", response.json()["reply"])
+        self.assertEqual(llm.await_count, 0)
+        self.assertEqual(tts.await_count, 1)
+        self.current_user = self.supervisor
+        alerts = self.client.get("/api/supervisor/alerts").json()
+        self.assertTrue(any(alert["call_id"] == call_id for alert in alerts))
+        session = self.Session()
+        self.assertIsNone(session.get(Call, call_id).lead_id)
+        session.close()
+
+    def test_new_leads_require_valid_phone_number(self):
+        base = {"campaign_id": self.active_campaign.id, "name": "New Lead"}
+        self.assertEqual(self.client.post("/api/admin/leads", json=base).status_code, 422)
+        self.assertEqual(self.client.post("/api/admin/leads", json={**base, "contact": "person@example.com"}).status_code, 422)
+        result = self.client.post("/api/admin/leads", json={**base, "contact": "+92 (300) 123-4567"})
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.json()["contact"], "+923001234567")
 
     def test_module8_directory_filters_and_lifecycle(self):
         with self.Session() as session:
@@ -861,7 +1034,7 @@ class OperationalWorkflowTests(unittest.TestCase):
         self.client.put(f"/api/admin/users/{self.agent.id}", json={"status": "inactive"})
         rejected = self.client.post("/api/admin/leads", json={
             "campaign_id": self.active_campaign.id, "name": "Inactive Assignment",
-            "contact": "inactive-assignment@example.com", "assigned_agent_id": self.agent.id,
+            "contact": "+12025550103", "assigned_agent_id": self.agent.id,
         })
         self.assertEqual(rejected.status_code, 422)
         self.assertIn("active agent", rejected.json()["detail"])
@@ -1093,6 +1266,7 @@ class OperationalWorkflowTests(unittest.TestCase):
             "product": "EchoAI", "audience": "Sales teams", "goal": "Book a demo", "context": "Use approved facts only.",
         })
         self.assertEqual(attached.status_code, 200)
+        self.assertEqual(self.client.post(f"/api/admin/campaigns/{self.draft_campaign.id}/assignments", json={"agent_id": self.agent.id}).status_code, 200)
         active = self.client.post(f"/api/admin/campaigns/{self.draft_campaign.id}/activate")
         self.assertEqual(active.status_code, 200)
         self.assertIn("Initial opening.", active.json()["script_snapshot_json"])

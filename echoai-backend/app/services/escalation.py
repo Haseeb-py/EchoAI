@@ -9,6 +9,7 @@ Rule contract (``module-6-escalation-v1``), evaluated in priority order:
 4. A strongly negative sentiment score (<= -0.65) or angry emotion creates a
    high alert.
 5. Two unresolved objections in the same call create a high alert.
+6. An exact policy or pricing question with no retrieved reference creates a supervisor alert.
 
 Only one open alert is kept for a call/rule combination.  This makes retried
 worker callbacks safe while retaining distinct risks as separate audit items.
@@ -29,6 +30,7 @@ HUMAN_REQUEST_TERMS = ("human", "supervisor", "real person", "agent please")
 CRITICAL_RISK_TERMS = ("cancel", "complaint", "legal action", "fraud")
 SEVERE_NEGATIVE_SENTIMENT = -0.65
 REPEATED_OBJECTION_COUNT = 2
+MISSING_REFERENCE_REASON = "Requested detail unavailable in approved knowledge"
 
 
 @dataclass(frozen=True)
@@ -40,7 +42,7 @@ class EscalationDecision:
 
 def evaluate_escalation(
     text: str, *, cognitive: dict | None = None, sales: dict | None = None,
-    unresolved_objections: int = 0,
+    unresolved_objections: int = 0, missing_reference: bool = False,
 ) -> EscalationDecision | None:
     """Return the first matching documented risk rule without writing state."""
     lowered = text.lower()
@@ -57,18 +59,20 @@ def evaluate_escalation(
         return EscalationDecision("severe_negative_sentiment", "Severe negative customer sentiment detected")
     if unresolved_objections >= REPEATED_OBJECTION_COUNT:
         return EscalationDecision("repeated_objection", "Repeated unresolved objection")
+    if missing_reference:
+        return EscalationDecision("missing_reference", MISSING_REFERENCE_REASON, "medium")
     return None
 
 
 def create_escalation_if_needed(
     db: Session, call: Call, *, text: str, actor_id: str,
     cognitive: dict | None = None, sales: dict | None = None,
-    unresolved_objections: int = 0,
+    unresolved_objections: int = 0, missing_reference: bool = False,
 ) -> EscalationAlert | None:
     """Persist an alert/event for a matching rule, without committing the caller's transaction."""
     capture_opt_out(db, call, text, actor_id)
     decision = evaluate_escalation(
-        text, cognitive=cognitive, sales=sales, unresolved_objections=unresolved_objections,
+        text, cognitive=cognitive, sales=sales, unresolved_objections=unresolved_objections, missing_reference=missing_reference,
     )
     if not decision:
         return None

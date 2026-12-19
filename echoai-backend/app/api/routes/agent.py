@@ -2,9 +2,11 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
+from app.core.time import utcnow
 
 from app.api.deps import get_current_user, get_db
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignAgentAssignment
 from app.models.persona import Persona
 from app.models.script import Script
 from app.models.operations import Call, Lead
@@ -19,10 +21,12 @@ router = APIRouter(prefix="/agent")
 
 @router.get("/campaigns", response_model=list[AgentCampaignOut])
 def list_agent_campaigns(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    query = db.query(Campaign).filter(Campaign.status == "active")
+    today = utcnow().date()
+    query = db.query(Campaign).filter(Campaign.status == "active", or_(Campaign.start_date.is_(None), Campaign.start_date <= today), or_(Campaign.end_date.is_(None), Campaign.end_date >= today))
     if user.role == "agent":
         assigned_campaign_ids = db.query(Lead.campaign_id).filter(Lead.assigned_agent_id == user.id).distinct()
-        query = query.filter(Campaign.id.in_(assigned_campaign_ids))
+        explicit_campaign_ids = db.query(CampaignAgentAssignment.campaign_id).filter(CampaignAgentAssignment.agent_id == user.id)
+        query = query.filter(Campaign.id.in_(assigned_campaign_ids) | Campaign.id.in_(explicit_campaign_ids))
     elif user.role not in {"admin", "supervisor"}:
         raise HTTPException(status_code=403, detail="Campaign access is not available for this role")
     campaigns = query.order_by(Campaign.created_at.desc()).all()

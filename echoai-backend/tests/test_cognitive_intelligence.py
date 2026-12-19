@@ -90,6 +90,10 @@ class CognitiveIntelligenceTests(unittest.TestCase):
         self.assertEqual(result.intent, "opt_out")
         self.assertNotEqual(result.emotion, "interested")
 
+    def test_polite_goodbye_is_not_an_opt_out(self):
+        result = detect_customer_text("Good luck. Bye.")
+        self.assertNotEqual(result.intent, "opt_out")
+
     def test_per_turn_persistence_is_idempotent_and_call_isolated(self):
         first = self._customer_turn(self.call, "Can you explain your pricing?", "customer-1")
         record, duplicate = persist_turn_intelligence(self.db, self.call, first)

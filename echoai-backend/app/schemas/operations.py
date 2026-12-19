@@ -1,8 +1,9 @@
 from datetime import datetime
+import re
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ScriptNode(BaseModel):
@@ -30,6 +31,7 @@ class ObjectionUpdate(BaseModel):
 class CallCreate(BaseModel):
     campaign_id: str
     lead_id: str | None = None
+    is_test: bool = False
 
 
 class TurnCreate(BaseModel):
@@ -120,8 +122,19 @@ class LeadCreate(BaseModel):
     campaign_id: str
     assigned_agent_id: str | None = None
     name: str = Field(min_length=2, max_length=200)
-    contact: str = Field(default="", max_length=200)
+    contact: str = Field(min_length=1, max_length=200)
     status: str = Field(default="new", max_length=24)
+
+    @field_validator("contact")
+    @classmethod
+    def phone_number(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"\+?[0-9 ()-]+", value):
+            raise ValueError("Enter a phone number using digits and an optional country code")
+        digits = re.sub(r"\D", "", value)
+        if not 7 <= len(digits) <= 15:
+            raise ValueError("Phone number must contain 7 to 15 digits")
+        return ("+" if value.startswith("+") else "") + digits
 
 
 class LeadUpdate(BaseModel):

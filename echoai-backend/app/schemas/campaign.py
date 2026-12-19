@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from pydantic import BaseModel, Field
+import re
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 CAMPAIGN_STATUSES = {"draft", "active", "paused", "completed", "archived"}
@@ -16,6 +17,32 @@ class CampaignCreate(BaseModel):
     context: str = ""
     call_direction: str = "outbound"
     status: str = "draft"
+    contact_numbers: list[str] = Field(default_factory=list, max_length=500)
+    start_date: date | None = None
+    end_date: date | None = None
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("End date must be on or after the start date")
+        return self
+
+    @field_validator("contact_numbers")
+    @classmethod
+    def validate_contact_numbers(cls, values: list[str]) -> list[str]:
+        normalized = []
+        for number in values:
+            value = number.strip()
+            if not re.fullmatch(r"\+?[0-9 ()-]+", value):
+                raise ValueError("Contact numbers may contain digits, spaces, parentheses, hyphens and an optional leading +")
+            digits = re.sub(r"\D", "", value)
+            if not 7 <= len(digits) <= 15:
+                raise ValueError("Each contact number must contain 7 to 15 digits")
+            canonical = ("+" if value.startswith("+") else "") + digits
+            if canonical in normalized:
+                raise ValueError("Duplicate contact numbers are not allowed")
+            normalized.append(canonical)
+        return normalized
 
 
 class CampaignUpdate(BaseModel):
@@ -43,6 +70,8 @@ class CampaignOut(BaseModel):
     context: str
     call_direction: str = "outbound"
     status: str
+    start_date: date | None = None
+    end_date: date | None = None
     activated_at: datetime | None = None
     completed_at: datetime | None = None
     archived_at: datetime | None = None

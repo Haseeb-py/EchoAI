@@ -25,7 +25,7 @@ from app.models.user import User
 from app.models.voice_session import VoiceSession
 from app.services.cognitive_intelligence import aggregate_call_experience, as_payload, persist_turn_intelligence
 from app.services.sales_intelligence import aggregate_call_sales_intelligence, as_payload as sales_as_payload, persist_turn_sales_intelligence
-from app.services.escalation import create_escalation_if_needed
+from app.services.escalation import create_escalation_if_needed, MISSING_REFERENCE_REASON
 from app.services.post_call import disconnect_call
 from app.services.knowledge import retrieve_knowledge
 from app.schemas.voice_session import VoiceSessionCreate, VoiceSessionOut, VoiceSessionStatusOut, SupervisorTakeoverSessionOut
@@ -251,10 +251,12 @@ def persist_live_customer_turn(call_id: str, payload: dict, x_echoai_voice_secre
     state = db.query(CallState).filter(CallState.call_id == call.id).first()
     if not duplicate and state and sales and sales.get("objection_type") not in {None, "none"}:
         state.unresolved_objections += 1
+    from app.services.knowledge import asks_for_reference
     alert = create_escalation_if_needed(
         db, call, text=text, actor_id=call.agent_id or "voice-worker",
         cognitive=cognitive, sales=sales,
         unresolved_objections=state.unresolved_objections if state else 0,
+        missing_reference=asks_for_reference(text) and not knowledge,
     )
     db.commit()
     try:
@@ -271,7 +273,7 @@ def persist_live_customer_turn(call_id: str, payload: dict, x_echoai_voice_secre
     context["escalation"] = (
         {"id": alert.id, "reason": alert.reason, "severity": alert.severity} if alert else None
     )
-    if alert:
+    if alert and alert.reason != MISSING_REFERENCE_REASON:
         context["knowledge_lookup_missing"] = False
     context["stage_transition"] = {
         "advanced": transition.advanced,

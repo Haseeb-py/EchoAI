@@ -31,7 +31,7 @@ _VADER = SentimentIntensityAnalyzer() if SentimentIntensityAnalyzer is not None 
 
 
 _INTENTS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("opt_out", ("stop calling", "do not call", "don't call", "don't contact me", "do not contact me", "remove me", "remove me from your list", "unsubscribe", "not interested", "no thanks", "bye")),
+    ("opt_out", ("stop calling", "do not call", "don't call", "don't contact me", "do not contact me", "remove me", "remove me from your list", "unsubscribe", "not interested", "no thanks")),
     ("human_support", ("human", "supervisor", "real person", "speak to someone")),
     # Keep this taxonomy campaign-agnostic. Campaign/domain concepts belong in
     # frozen campaign knowledge and Groq context, not this shared baseline.

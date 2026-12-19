@@ -1,5 +1,5 @@
-from datetime import datetime
-from sqlalchemy import DateTime, String, Text
+from datetime import date, datetime
+from sqlalchemy import Date, DateTime, String, Text, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -22,8 +22,17 @@ class Campaign(Base):
     context: Mapped[str] = mapped_column(Text, default="")
     call_direction: Mapped[str] = mapped_column(String(16), default="outbound")
     status: Mapped[str] = mapped_column(String(24), default="draft")
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     activated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class CampaignAgentAssignment(Base):
+    __tablename__ = "campaign_agent_assignments"
+
+    campaign_id: Mapped[str] = mapped_column(String(36), ForeignKey("campaigns.id"), primary_key=True)
+    agent_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), primary_key=True, index=True)

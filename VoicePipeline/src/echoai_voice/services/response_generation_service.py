@@ -259,7 +259,7 @@ class ResponseGenerationService:
         if context and context.get("knowledge_lookup_missing"):
             await self._emit_safe_recovery(
                 event, generation, persona_id=persona.id,
-                text="I don't have that detail in the approved material.",
+                text="I don't have that detail in the approved material. Would you like a supervisor to help?",
             )
             return
         stage = context.get("current_node") if context else None
@@ -305,7 +305,7 @@ class ResponseGenerationService:
                 "pricing, paid/free status, discounts, contract terms, integrations, availability, or "
                 "performance guarantees. If approved information is missing, say briefly that you do not "
                 "have that detail. Do not push email, a portal, or a follow-up when the customer wants to "
-                "discuss the matter on this call. Follow the current stage only after answering the customer. "
+                "discuss the matter on this call. Never claim that a message has been or will be sent, a callback arranged, or a lead saved unless the action actually happened. Offer human assistance without promising follow-up. Follow the current stage only after answering the customer. "
                 "Do not advance to another stage until the customer supplies the required information. "
                 "A buying signal is interest, not proof of a completed sale. Never infer a price, discount, "
                 "guarantee, policy, availability, or product fact from sales guidance. Respect any stop-contact request immediately."

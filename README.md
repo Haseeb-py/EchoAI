@@ -10,6 +10,8 @@ npm run dev
 
 The default is a persistent local workspace seeded with 540 synthetic calls and six campaigns. The Windows launcher opens the public [EchoAI homepage](http://127.0.0.1:3000/). Choose **Operator Login** and use your usual local credentials, such as `admin@echoai.com` / `AdminPass123`. The admin, supervisor, and agent use the same database, with their normal role permissions. The demo does not modify the regular database or use cloud voice or AI.
 
+For a live demonstration with the same populated local demo database, double-click `Start-EchoAI-Live-Demo.bat` or run `Start-EchoAI.bat --demo-live`. Configure Groq, Deepgram and LiveKit in the backend and VoicePipeline `.env` files (or inherited environment); LiveKit settings must refer to the same project in both. Live voice and AI usage can incur provider charges; previously queued post-call jobs may also make provider requests after startup. This is a local development launcher, not a public deployment. Stop the other launcher first because both use the same local ports. The default offline launcher remains available.
+
 To work with the regular configured database instead, run `npm run dev -- --workspace` or `Start-EchoAI.bat --workspace`.
 
 If you only want the frontend, run `npm run dev:frontend`.

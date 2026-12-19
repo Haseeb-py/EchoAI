@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/Button";
 import { Badge, Card, ProgressBar } from "@/components/ui/ui-components";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api-client";
 import { getStoredAuthToken } from "@/lib/auth";
+import CampaignSuggestions from "@/components/admin/CampaignSuggestions";
+import Link from "next/link";
 
 const CAMPAIGN_DRAFT_KEY = "echoai_campaign_draft";
 
@@ -88,17 +90,17 @@ const personas: Array<{ name: string; tone: string; color: PersonaColor; posture
 ];
 
 const fallbackDraft: CampaignDraft = {
-  name: "Q3 Support Automation Pilot",
-  product: "AI-managed support and sales calls",
-  audience: "BPO owners with 50+ agents",
-  goal: "Qualify prospects for a 90-day pilot",
+  name: "",
+  product: "",
+  audience: "",
+  goal: "",
   status: "Draft",
 };
 
 const SCRIPT_MIN_LENGTH = 50;
 
 const defaultScriptText =
-  "Hi, this is EchoAI calling on behalf of your operations team. I noticed your support queue has been scaling quickly, and I wanted to understand where automation could reduce manual workload.\n\nIf the customer raises a price concern, validate the concern first, then offer a 90-day pilot instead of discounting immediately.\n\nThe goal is to qualify urgency, identify current pain points, and route high-intent leads into the follow-up workflow.";
+  "Introduce yourself and the campaign purpose, ask permission to continue, and listen to the customer's needs.\n\nUse only approved campaign information to answer questions. If an exact detail is unavailable, offer supervisor assistance rather than guessing.\n\nAgree on an appropriate next step without promising messages or actions that have not been arranged.";
 
 type ScriptNodeType = "opening" | "discovery" | "pitch" | "objection" | "closing";
 
@@ -234,6 +236,7 @@ export default function ScriptPersonaSetup() {
   const [campaignId, setCampaignId] = useState<string | null>(null);
   const [scriptId, setScriptId] = useState<string | null>(null);
   const [personaId, setPersonaId] = useState<string | null>(null);
+  const [assignedAgentCount, setAssignedAgentCount] = useState<number | null>(null);
   const [campaignName, setCampaignName] = useState(fallbackDraft.name);
   const [productName, setProductName] = useState(fallbackDraft.product);
   const [campaignGoal, setCampaignGoal] = useState(fallbackDraft.goal);
@@ -245,10 +248,15 @@ export default function ScriptPersonaSetup() {
   const [status, setStatus] = useState("Draft");
   const [feedback, setFeedback] = useState("Campaign setup is editable. Changes sync with the backend when you save.");
   const [saving, setSaving] = useState(false);
+  const [generationInstructions, setGenerationInstructions] = useState("");
+  const [generating, setGenerating] = useState(false);
   const [objections, setObjections] = useState<ObjectionRecord[]>([]);
   const [objectionCategory, setObjectionCategory] = useState("Price");
   const [objectionTerms, setObjectionTerms] = useState("price, expensive");
   const [objectionResponse, setObjectionResponse] = useState("");
+  const [objectionPrompt, setObjectionPrompt] = useState("");
+  const [suggestingObjection, setSuggestingObjection] = useState(false);
+  const [objectionSuggestion, setObjectionSuggestion] = useState<{ category: string; trigger_terms: string[]; response: string } | null>(null);
 
   useEffect(() => {
     const storedDraft = localStorage.getItem(CAMPAIGN_DRAFT_KEY);
@@ -294,6 +302,8 @@ export default function ScriptPersonaSetup() {
         setStatus(formatStatus(campaign.status));
         setScriptId(campaign.script_id || null);
         setPersonaId(campaign.persona_id || null);
+        const assignment = await apiGet<{ agent_count: number }>(`/api/admin/campaigns/${campaignId}/assignments`, token);
+        if (!cancelled) setAssignedAgentCount(assignment.agent_count);
 
         if (campaign.script_id) {
           const script = await apiGet<ScriptRecord>(`/api/admin/scripts/${campaign.script_id}`, token);
@@ -331,7 +341,7 @@ export default function ScriptPersonaSetup() {
   const hasScript = Boolean(scriptName.trim() && scriptLengthReady);
   const hasPersona = Boolean(selectedPersona.trim());
   const hasContext = Boolean(productName.trim() && campaignGoal.trim() && targetSegment.trim());
-  const canActivate = hasScript && hasPersona && hasContext;
+  const canActivate = hasScript && hasPersona && hasContext && (assignedAgentCount ?? 0) > 0;
   const configurationLocked = ["Active", "Completed", "Archived"].includes(status);
   const configurationLockMessage = status === "Active"
     ? "This campaign is live. Pause it from Campaigns before changing its script, persona, objection guidance, or context."
@@ -341,6 +351,7 @@ export default function ScriptPersonaSetup() {
     { label: "Script assigned", value: hasScript ? scriptName : `Add at least ${SCRIPT_MIN_LENGTH} characters`, done: hasScript },
     { label: "Persona selected", value: hasPersona ? selectedPersona : "Select an AI persona", done: hasPersona },
     { label: "Campaign context", value: hasContext ? productName : "Complete product, goal, and audience", done: hasContext },
+    { label: "Agent assigned", value: assignedAgentCount ? `${assignedAgentCount} active agent(s)` : "Assign an agent in Leads & CRM", done: (assignedAgentCount ?? 0) > 0 },
     { label: "Activation gate", value: canActivate ? "Ready for agent launch" : "Finish required setup first", done: canActivate },
   ];
 
@@ -384,6 +395,24 @@ export default function ScriptPersonaSetup() {
     setNodes((current) => [...current, { id, type: "objection", goal: "Handle a likely objection.", prompt: "Acknowledge the concern, use approved knowledge, and ask one clarifying question.", next_node_ids: [] }]);
   };
 
+  const generateScript = async () => {
+    if (!campaignId || !generationInstructions.trim() || configurationLocked) return;
+    if (!window.confirm("Generate a draft and replace the script currently in the editor? Saved scripts won't change until you save.")) return;
+    try {
+      setGenerating(true);
+      const result = await apiPost<{ nodes: ScriptNode[] }>("/api/admin/scripts/generate", {
+        campaign_id: campaignId, instructions: generationInstructions.trim(),
+      }, getStoredAuthToken());
+      setNodes(result.nodes);
+      setScriptName(`${campaignName.trim() || "Campaign"} generated draft`);
+      setFeedback("AI draft loaded into the editor. Review all claims, edit it, and save before activation.");
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Unable to generate script.");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   const addObjection = async () => {
     if (configurationLocked) {
       setFeedback(configurationLockMessage);
@@ -406,6 +435,21 @@ export default function ScriptPersonaSetup() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Unable to save objection guidance.");
     }
+  };
+
+  const suggestObjection = async () => {
+    if (!objectionPrompt.trim() || configurationLocked) return;
+    try {
+      setSuggestingObjection(true);
+      const result = await apiPost<{ category: string; trigger_terms: string[]; response: string }>("/api/admin/scripts/suggest", {
+        kind: "objection", campaign_name: campaignName, product: productName, audience: targetSegment,
+        goal: campaignGoal, instructions: objectionPrompt.trim(),
+      }, getStoredAuthToken());
+      setObjectionSuggestion(result);
+      setFeedback("Objection suggestion is ready for review; it has not been saved.");
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Unable to suggest objection guidance.");
+    } finally { setSuggestingObjection(false); }
   };
 
   const deleteObjection = async (entry: ObjectionRecord) => {
@@ -435,14 +479,17 @@ export default function ScriptPersonaSetup() {
     const summary = campaignGoal.trim() || nodes[0]?.goal || "Campaign script";
 
     if (scriptId) {
+      const existing = await apiGet<ScriptRecord>(`/api/admin/scripts/${scriptId}`, token);
+      const content = serializeNodes(nodes);
+      const changes: Partial<ScriptRecord> = {};
+      if (existing.title !== scriptName) changes.title = scriptName;
+      if (existing.summary !== summary) changes.summary = summary;
+      if (JSON.stringify(parseNodes(existing.content)) !== JSON.stringify(parseNodes(content))) changes.content = content;
+      if (!existing.is_active) changes.is_active = true;
+      if (!Object.keys(changes).length) return existing.id;
       const updated = await apiPut<ScriptRecord>(
         `/api/admin/scripts/${scriptId}`,
-        {
-          title: scriptName,
-          summary,
-          content: serializeNodes(nodes),
-          is_active: true,
-        },
+        changes,
         token
       );
       return updated.id;
@@ -470,14 +517,16 @@ export default function ScriptPersonaSetup() {
     const seed = getPersonaSeed();
 
     if (personaId) {
+      const existing = await apiGet<PersonaRecord>(`/api/admin/personas/${personaId}`, token);
+      const changes: Partial<PersonaRecord> = {};
+      if (existing.name !== seed.name) changes.name = seed.name;
+      if (existing.tone !== seed.tone) changes.tone = seed.tone;
+      if (existing.description !== seed.posture) changes.description = seed.posture;
+      if (!existing.is_active) changes.is_active = true;
+      if (!Object.keys(changes).length) return existing.id;
       const updated = await apiPut<PersonaRecord>(
         `/api/admin/personas/${personaId}`,
-        {
-          name: seed.name,
-          tone: seed.tone,
-          description: seed.posture,
-          is_active: true,
-        },
+        changes,
         token
       );
       return updated.id;
@@ -572,7 +621,7 @@ export default function ScriptPersonaSetup() {
       return;
     }
     if (!canActivate) {
-      setFeedback("Activation is locked until script, persona, and campaign context are complete.");
+      setFeedback("Activation requires a script, persona, campaign context, and an assigned active agent.");
       return;
     }
 
@@ -581,7 +630,9 @@ export default function ScriptPersonaSetup() {
       const token = getStoredAuthToken();
       await updateCampaign(token);
       if (campaignId) {
-        await apiPost<CampaignRecord>(`/api/admin/campaigns/${campaignId}/activate`, undefined, token);
+        const activated = await apiPost<CampaignRecord>(`/api/admin/campaigns/${campaignId}/activate`, undefined, token);
+        setStatus(formatStatus(activated.status));
+        saveDraftLocal(formatStatus(activated.status));
       }
       setFeedback("Campaign activated and synced to the backend.");
     } catch (saveError) {
@@ -620,6 +671,7 @@ export default function ScriptPersonaSetup() {
                 <p className="mt-3 max-w-[720px] rounded-[12px] border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-[12px] leading-5 text-white/54" aria-live="polite">
                   {feedback}
                 </p>
+                {!assignedAgentCount && <p className="mt-2 text-sm text-[#f8dc9b]">Assign this campaign to an active agent in <Link href="/admin/leads" className="underline">Leads &amp; CRM</Link>, then return to setup.</p>}
                 {configurationLocked ? <p className="mt-3 max-w-[720px] rounded-[12px] border border-[#f6c56f]/18 bg-[#2a2317] px-4 py-3 text-[12px] leading-5 text-[#f8dc9b]">{configurationLockMessage}</p> : null}
               </div>
 
@@ -642,7 +694,7 @@ export default function ScriptPersonaSetup() {
                   className="!rounded-[10px] !bg-[#b9b7ff] !text-[13px] !font-semibold !tracking-[0.08em] !text-[#20264b]"
                   leftIcon={<Radio size={15} strokeWidth={2.2} aria-hidden="true" />}
                 >
-                  Activate Campaign
+                  {status === "Active" ? "Campaign Active" : "Activate Campaign"}
                 </Button>
               </div>
             </div>
@@ -671,6 +723,18 @@ export default function ScriptPersonaSetup() {
                 />
                 <div className="mb-4 rounded-[12px] border border-[#f6c56f]/18 bg-[#2a2317] px-4 py-2 text-[12px] text-[#f6c56f]">
                   Script content must be at least {SCRIPT_MIN_LENGTH} characters.
+                </div>
+
+                <details className="mb-4 rounded-[12px] border border-white/10 bg-white/[0.025] p-4 text-sm">
+                  <summary className="cursor-pointer font-semibold">Preview universal script format</summary>
+                  <p className="mt-2 text-white/60">Example of the node format used by the editor. Replace placeholders and review each goal and instruction. The active campaign supplies its own context and persona.</p>
+                  <pre className="mt-3 whitespace-pre-wrap text-xs leading-6 text-white/75">{`{\n  "nodes": [\n    {"id":"opening", "type":"opening",\n     "goal":"Introduce the organization and purpose.",\n     "prompt":"Introduce yourself as [agent name], calling for [organization] about [purpose]. Ask if it is a good time.",\n     "next_node_ids":["discovery"]},\n    {"id":"discovery", "type":"discovery",\n     "goal":"Understand the customer's needs.",\n     "prompt":"Ask about [relevant need]. Listen and address questions or objections using approved guidance.",\n     "next_node_ids":["closing"]},\n    {"id":"closing", "type":"closing",\n     "goal":"Agree on an appropriate next step.",\n     "prompt":"Offer [next step] if appropriate; respect a refusal and end politely.",\n     "next_node_ids":[]}\n  ]\n}`}</pre>
+                </details>
+                <div className="mb-4 rounded-[12px] border border-white/10 bg-white/[0.025] p-4">
+                  <label className="block text-sm font-semibold" htmlFor="script-generation">Generate a draft for {campaignName}</label>
+                  <p className="mt-1 text-xs text-white/55">Describe the style and what the conversation should cover. Campaign details and your instructions are sent to the configured AI provider; review the result before saving.</p>
+                  <textarea id="script-generation" value={generationInstructions} onChange={(event) => setGenerationInstructions(event.target.value)} maxLength={1000} rows={3} placeholder="For example: friendly admissions guidance, ask about the student's program of interest" className="mt-3 w-full rounded-[10px] border border-white/10 bg-[#191c28] p-3 text-sm text-white" />
+                  <Button type="button" variant="outlined" size="sm" disabled={generating || !campaignId || !generationInstructions.trim()} onClick={() => void generateScript()} className="mt-2 !h-9 !rounded-[10px] !text-[11px]">{generating ? "Generating…" : "Generate AI draft"}</Button>
                 </div>
 
                 <div className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr]">
@@ -741,6 +805,12 @@ export default function ScriptPersonaSetup() {
 
               <Card className="!rounded-[18px] !border-white/[0.06] !bg-[#111420] !p-5">
                 <SectionHeader icon={<ShieldCheck size={18} strokeWidth={2.1} aria-hidden="true" />} eyebrow="Grounding" title="Approved objection responses" />
+                <div className="mb-4 rounded-xl border border-[#b9b7ff]/20 bg-[#191b2b] p-3">
+                  <label className="block text-xs font-semibold">Suggest objection guidance<textarea value={objectionPrompt} onChange={event => setObjectionPrompt(event.target.value)} maxLength={1000} rows={2} placeholder="Describe the concern and any verified facts the response may use" className="mt-2 w-full rounded-lg border border-white/10 bg-[#151824] p-3 font-normal text-white" /></label>
+                  <p className="mt-1 text-xs text-white/55">Campaign context and your instructions are sent to the AI provider. Verify every factual claim before approving; generation may incur charges.</p>
+                  <button type="button" disabled={suggestingObjection || !objectionPrompt.trim()} onClick={() => void suggestObjection()} className="mt-2 rounded-lg border border-white/20 px-3 py-2 text-xs disabled:opacity-40">{suggestingObjection ? "Generating…" : "Suggest response"}</button>
+                  {objectionSuggestion && <div className="mt-3 text-xs text-white/75"><p><strong>{objectionSuggestion.category}</strong> · {objectionSuggestion.trigger_terms.join(", ")}</p><p className="mt-1">{objectionSuggestion.response}</p><button type="button" onClick={() => { setObjectionCategory(objectionSuggestion.category); setObjectionTerms(objectionSuggestion.trigger_terms.join(", ")); setObjectionResponse(objectionSuggestion.response); setObjectionSuggestion(null); }} className="mt-2 rounded-lg bg-[#b9b7ff] px-3 py-2 text-xs text-[#20264b]">Apply to fields</button></div>}
+                </div>
                 <div className="grid gap-2 md:grid-cols-2">
                   <input value={objectionCategory} onChange={(event) => setObjectionCategory(event.target.value)} placeholder="Category, e.g. Price" className="rounded-[10px] border border-white/[0.08] bg-[#191c28] px-3 py-2.5 text-[12px] text-white outline-none" />
                   <input value={objectionTerms} onChange={(event) => setObjectionTerms(event.target.value)} placeholder="Trigger terms, comma separated" className="rounded-[10px] border border-white/[0.08] bg-[#191c28] px-3 py-2.5 text-[12px] text-white outline-none" />
@@ -810,6 +880,7 @@ export default function ScriptPersonaSetup() {
                   eyebrow="Step 03"
                   title="Campaign context"
                 />
+                <div className="mb-4"><CampaignSuggestions campaign={{ name: campaignName, product: productName, audience: targetSegment, goal: campaignGoal }} onApply={(value) => { setCampaignName(value.name); setProductName(value.product); setTargetSegment(value.audience); setCampaignGoal(value.goal); }} /></div>
 
                 <div className="space-y-4">
                   <FieldBlock label="Product Name" value={productName} onChange={setProductName} />

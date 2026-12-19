@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const args = new Set(process.argv.slice(2));
-const modes = ["--offline", "--demo", "--workspace"];
+const modes = ["--offline", "--demo", "--demo-cloud", "--demo-live", "--workspace"];
 const allowed = new Set([...modes, "--check", "--open-browser", "--no-browser", "--help"]);
 const root = dirname(fileURLToPath(import.meta.url));
 const backend = join(root, "echoai-backend");
@@ -19,8 +19,10 @@ const ui = "http://127.0.0.1:3000";
 const api = "http://127.0.0.1:8000";
 const worker = "http://127.0.0.1:8081";
 const check = args.has("--check");
-const demo = args.has("--demo") || (!args.has("--workspace") && !args.has("--offline") && !check);
-const offline = args.has("--offline") || check || demo;
+const cloudDemo = args.has("--demo-cloud");
+const liveDemo = args.has("--demo-live");
+const demo = args.has("--demo") || cloudDemo || liveDemo || (!args.has("--workspace") && !args.has("--offline") && !check);
+const offline = args.has("--offline") || check || (demo && !cloudDemo && !liveDemo);
 const env = {
   ...process.env, NEXT_TELEMETRY_DISABLED: "1", ECHOAI_BACKEND_ORIGIN: api,
   NEXT_PUBLIC_ECHOAI_DEMO_MODE: demo ? "1" : "0",
@@ -131,16 +133,18 @@ async function verifyOfflineLogin() {
 
 async function main() {
   if (args.has("--help")) {
-    console.log("Start-EchoAI.bat [--demo | --workspace | --offline] [--no-browser] [--check]");
+    console.log("Start-EchoAI.bat [--demo | --demo-cloud | --demo-live | --workspace | --offline] [--no-browser] [--check]");
     console.log("  --demo       Default: open the homepage with 500+ synthetic calls in a persistent local database.");
     console.log("  --workspace  Use the existing configured database and provider settings without adding demo data.");
+    console.log("  --demo-cloud Use the same demo database with configured Groq for AI drafting; provider usage may incur charges.");
+    console.log("  --demo-live  Use the same demo database with configured Groq, Deepgram and LiveKit; usage may incur charges.");
     console.log("  --offline    Use a fresh fixture database and disable cloud voice and AI.");
     console.log("  --check      Run the offline startup and sign-in smoke test, plus data checks with --demo, then stop.");
     return;
   }
   const unknown = [...args].find(arg => !allowed.has(arg));
   if (unknown) throw new Error(`Unknown option: ${unknown}. Use --help.`);
-  if (modes.filter(mode => args.has(mode)).length > 1 || (check && args.has("--workspace"))) {
+  if (modes.filter(mode => args.has(mode)).length > 1 || (check && (args.has("--workspace") || cloudDemo || liveDemo))) {
     throw new Error("Choose one workspace mode. --check is only available for --demo or --offline.");
   }
   if (Number(process.versions.node.split(".")[0]) < 22) throw new Error("Use Node.js 22 or newer.");
@@ -153,7 +157,7 @@ async function main() {
   await Promise.all([3000, 8000, 8081].map(assertFree));
 
   let demoPath;
-  if (offline) {
+  if (offline || cloudDemo || liveDemo) {
     const defaultDemoDir = join(backend, ".local-demo");
     if (demo && !env.ECHOAI_DEMO_DATABASE) mkdirSync(defaultDemoDir, { recursive: true });
     const dbPath = demo
@@ -161,14 +165,24 @@ async function main() {
       : join(mkdtempSync(join(tmpdir(), "echoai-manual-")), "fixture.db");
     if (demo) demoPath = dbPath;
     Object.assign(env, {
-      PYTHON_DOTENV_DISABLED: "1",
       DATABASE_URL: `sqlite:///${dbPath.replaceAll("\\", "/")}`,
       SECRET_KEY: randomBytes(32).toString("hex"),
       ECHOAI_INTERNAL_VOICE_SECRET: randomBytes(32).toString("hex"),
-      LIVEKIT_URL: "", LIVEKIT_API_KEY: "", LIVEKIT_API_SECRET: "", GROQ_API_KEY: "", DEEPGRAM_API_KEY: "",
       ECHOAI_ENABLE_VOICE_DEMO: "0",
     });
-    console.log(`[echoai] Offline fixture database: ${dbPath}`);
+    if (!liveDemo) Object.assign(env, { LIVEKIT_URL: "", LIVEKIT_API_KEY: "", LIVEKIT_API_SECRET: "", DEEPGRAM_API_KEY: "" });
+    if (offline) Object.assign(env, { PYTHON_DOTENV_DISABLED: "1", GROQ_API_KEY: "" });
+    else {
+      env.PYTHON_DOTENV_DISABLED = "0";
+      const providerKeys = liveDemo ? ["GROQ_API_KEY", "DEEPGRAM_API_KEY", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"] : ["GROQ_API_KEY"];
+      for (const key of providerKeys) if (!env[key]) delete env[key];
+    }
+    console.log(`[echoai] ${liveDemo ? "Live demo" : cloudDemo ? "Cloud-enabled demo" : "Offline fixture"} database: ${dbPath}`);
+    if (cloudDemo) console.log("[echoai] Groq drafting is enabled when configured; provider requests may incur charges. Voice providers remain disabled.");
+    if (liveDemo) {
+      console.log("[echoai] Live Groq, Deepgram and LiveKit are enabled when configured. Provider usage can incur charges, including queued post-call jobs.");
+      for (const dir of [backend, voice]) if (!existsSync(join(dir, ".env"))) console.warn(`[echoai] ${dir} has no .env; configure the relevant provider credentials there or in the environment.`);
+    }
   } else {
     console.log("[echoai] Regular workspace: demo records are not loaded. Run Start-EchoAI.bat without --workspace for the populated demo.");
     for (const dir of [backend, voice]) {
@@ -177,7 +191,7 @@ async function main() {
   }
   env.VOICE_WORKER_URL = worker;
   env.ECHOAI_BACKEND_URL = api;
-  if (offline || env.ECHOAI_SEED_DEMO_USERS === "1") {
+  if (offline || cloudDemo || liveDemo || env.ECHOAI_SEED_DEMO_USERS === "1") {
     const seedArgs = demo ? ["-B", "seed_demo.py", "--database", demoPath] : ["-B", "seed_test_users.py"];
     const seed = spawnSync(appPython, seedArgs, { cwd: backend, env, stdio: "inherit", windowsHide: true });
     if (seed.status !== 0) throw new Error("Could not seed the development accounts.");

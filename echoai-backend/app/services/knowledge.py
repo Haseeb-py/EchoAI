@@ -48,7 +48,7 @@ DETAIL_TOPIC = re.compile(
     r"policies|clause\w*|warrant\w*|eligib\w*|discount\w*|deadline\w*|limit\w*|"
     r"retention|terms|percentage|figure|amount)\b", re.I,
 )
-MISSING_REFERENCE_REPLY = "I don't have that detail in the approved material."
+MISSING_REFERENCE_REPLY = "I don't have that detail in the approved material. Would you like a supervisor to help?"
 
 
 def asks_for_reference(text: str) -> bool:

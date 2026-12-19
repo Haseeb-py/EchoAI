@@ -5,16 +5,53 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
 
 from app.api.deps import get_db, require_admin
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignAgentAssignment
+from app.models.user import User
 from app.models.operations import Call, Lead
 from app.models.persona import Persona
 from app.models.script import Script
 from app.core.time import utcnow
 from app.schemas.campaign import CAMPAIGN_STATUSES, CampaignCreate, CampaignListItem, CampaignOut, CampaignUpdate
+from app.services.crm import reassign_lead
 
 router = APIRouter(prefix="/campaigns")
+
+
+class CampaignAssignmentIn(BaseModel):
+    agent_id: str
+
+
+@router.get("/{campaign_id}/assignments")
+def campaign_assignments(campaign_id: str, db: Session = Depends(get_db), _user=Depends(require_admin)):
+    if not db.get(Campaign, campaign_id):
+        raise HTTPException(404, "Campaign not found")
+    explicit = db.query(User.id).join(CampaignAgentAssignment, CampaignAgentAssignment.agent_id == User.id).filter(
+        CampaignAgentAssignment.campaign_id == campaign_id, User.role == "agent", User.status == "active")
+    legacy = db.query(User.id).join(Lead, Lead.assigned_agent_id == User.id).filter(
+        Lead.campaign_id == campaign_id, User.role == "agent", User.status == "active")
+    return {"agent_count": len({row[0] for row in explicit.all()} | {row[0] for row in legacy.all()})}
+
+
+@router.post("/{campaign_id}/assignments")
+def assign_campaign(campaign_id: str, payload: CampaignAssignmentIn, db: Session = Depends(get_db), _user=Depends(require_admin)):
+    campaign = db.get(Campaign, campaign_id)
+    if not campaign:
+        raise HTTPException(404, "Campaign not found")
+    if campaign.status in {"completed", "archived"}:
+        raise HTTPException(409, "Completed or archived campaigns cannot be assigned")
+    agent = db.get(User, payload.agent_id)
+    if not agent or agent.role != "agent" or agent.status != "active":
+        raise HTTPException(422, "Select an active agent")
+    if not db.get(CampaignAgentAssignment, (campaign_id, agent.id)):
+        db.add(CampaignAgentAssignment(campaign_id=campaign_id, agent_id=agent.id))
+    unassigned = db.query(Lead).filter(Lead.campaign_id == campaign_id, Lead.assigned_agent_id.is_(None), Lead.suppressed_at.is_(None)).all()
+    for lead in unassigned:
+        reassign_lead(db, lead, agent.id, _user.id)
+    db.commit()
+    return {"campaign_id": campaign_id, "agent_id": agent.id, "campaign_status": campaign.status, "contacts_assigned": len(unassigned)}
 
 
 def _require_valid_status(status_value: str) -> None:
@@ -69,6 +106,12 @@ def _validate_activation(db: Session, campaign: Campaign) -> None:
         raise HTTPException(status_code=409, detail="An active campaign requires a valid ordered node-based script")
     if not persona or not persona.is_active:
         raise HTTPException(status_code=409, detail="An active campaign requires an active persona")
+    explicit = db.query(CampaignAgentAssignment).join(User, User.id == CampaignAgentAssignment.agent_id).filter(
+        CampaignAgentAssignment.campaign_id == campaign.id, User.role == "agent", User.status == "active").first()
+    legacy = db.query(Lead).join(User, User.id == Lead.assigned_agent_id).filter(
+        Lead.campaign_id == campaign.id, User.role == "agent", User.status == "active").first()
+    if not explicit and not legacy:
+        raise HTTPException(status_code=409, detail="Assign this campaign to an active agent in Leads & CRM before activation")
 
 
 def _transition(db: Session, campaign: Campaign, target: str) -> Campaign:
@@ -82,6 +125,9 @@ def _transition(db: Session, campaign: Campaign, target: str) -> Campaign:
     if target not in allowed.get(campaign.status, set()):
         raise HTTPException(status_code=409, detail=f"Campaign cannot move from {campaign.status} to {target}")
     if target == "active":
+        today = utcnow().date()
+        if campaign.end_date and campaign.end_date < today:
+            raise HTTPException(409, "This campaign has passed its end date")
         _validate_activation(db, campaign)
         script = db.query(Script).filter(Script.id == campaign.script_id).first()
         persona = db.query(Persona).filter(Persona.id == campaign.persona_id).first()
@@ -122,6 +168,26 @@ def _stop_active_calls(db: Session, campaign: Campaign) -> None:
         finalize_interrupted_call(db, call, campaign_stopped=True)
 
 
+def retire_campaign(db: Session, campaign: Campaign) -> None:
+    if campaign.status == "active":
+        _transition(db, campaign, "completed")
+        _stop_active_calls(db, campaign)
+    elif campaign.status in {"draft", "paused"}:
+        campaign.status = "completed"
+        campaign.completed_at = utcnow()
+    if campaign.status == "completed":
+        _transition(db, campaign, "archived")
+
+
+def expire_campaigns(db: Session) -> int:
+    expired = db.query(Campaign).filter(Campaign.end_date.is_not(None), Campaign.end_date < utcnow().date(),
+                                        Campaign.status.in_(["draft", "active", "paused"])).with_for_update().all()
+    for campaign in expired:
+        retire_campaign(db, campaign)
+    db.commit()
+    return len(expired)
+
+
 @router.get("", response_model=list[CampaignListItem])
 def list_campaigns(db: Session = Depends(get_db), _user=Depends(require_admin)):
     lead_counts = dict(db.query(Lead.campaign_id, func.count(Lead.id)).group_by(Lead.campaign_id).all())
@@ -148,8 +214,12 @@ def create_campaign(payload: CampaignCreate, db: Session = Depends(get_db), _use
         persona_id=payload.persona_id,
         context=payload.context,
         status=payload.status,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
     )
     db.add(campaign)
+    for index, number in enumerate(payload.contact_numbers, 1):
+        db.add(Lead(id=str(uuid4()), campaign_id=campaign.id, name=f"Contact {index}", contact=number))
     db.commit()
     db.refresh(campaign)
     return campaign
@@ -214,10 +284,9 @@ def delete_campaign(campaign_id: str, db: Session = Depends(get_db), _user=Depen
     campaign = db.query(Campaign).filter(Campaign.id == campaign_id).first()
     if not campaign:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
-    raise HTTPException(
-        status_code=409,
-        detail="Campaigns are retained for audit history. Complete and archive the campaign instead.",
-    )
+    retire_campaign(db, campaign)
+    db.commit()
+    return None
 
 
 @router.post("/{campaign_id}/activate", response_model=CampaignOut)

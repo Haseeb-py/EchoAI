@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { Archive, ArrowRight, CheckCircle2, Clock3, Megaphone, Pause, Pencil, Radio, SlidersHorizontal } from "lucide-react";
 import { AdminHeader, AdminSidebar } from "@/components/admin/AdminNavigation";
 import { Badge, Card, ProgressBar } from "@/components/ui/ui-components";
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPost } from "@/lib/api-client";
 import { getStoredAuthToken } from "@/lib/auth";
+import CampaignSuggestions from "@/components/admin/CampaignSuggestions";
+import Link from "next/link";
 
 const CAMPAIGN_DRAFT_KEY = "echoai_campaign_draft";
 
@@ -28,6 +30,8 @@ type CampaignRecord = {
   script_id?: string | null;
   persona_id?: string | null;
   lead_count?: number;
+  start_date?: string | null;
+  end_date?: string | null;
 };
 
 const fallbackCampaigns: CampaignRecord[] = [];
@@ -42,15 +46,19 @@ const lifecycle = [
 export default function CampaignsPage() {
   const router = useRouter();
   const [draft, setDraft] = useState<CampaignDraftForm>({
-    name: "Q3 Support Automation Pilot",
-    product: "AI-managed support and sales calls",
-    audience: "BPO owners with 50+ agents",
-    goal: "Qualify prospects for a 90-day pilot",
+    name: "",
+    product: "",
+    audience: "",
+    goal: "",
   });
   const [error, setError] = useState("");
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>(fallbackCampaigns);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
+  const [contactNumbers, setContactNumbers] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [showHistory, setShowHistory] = useState(false);
 
   const loadCampaigns = useCallback(async () => {
     try {
@@ -125,6 +133,9 @@ export default function CampaignsPage() {
         audience: cleanedDraft.audience,
         goal: cleanedDraft.goal,
         status: "draft",
+        contact_numbers: contactNumbers.split(/[\n,]+/).map((number) => number.trim()).filter(Boolean),
+        start_date: startDate || null,
+        end_date: endDate || null,
       }, token);
 
       localStorage.setItem(
@@ -225,6 +236,16 @@ export default function CampaignsPage() {
     }
   };
 
+  const removeCampaign = async (campaign: CampaignRecord) => {
+    if (!window.confirm(`Remove ${campaign.name} from active campaigns? Active calls will end and its history will remain available.`)) return;
+    try {
+      await apiDelete(`/api/admin/campaigns/${campaign.id}`, getStoredAuthToken());
+      await loadCampaigns();
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : "Unable to remove campaign.");
+    }
+  };
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#080A13] text-white">
       <div className="flex min-h-screen bg-[radial-gradient(circle_at_24%_12%,rgba(118,107,255,0.14),transparent_34%),radial-gradient(circle_at_88%_20%,rgba(242,167,250,0.08),transparent_30%),#0D0F1A]">
@@ -253,10 +274,12 @@ export default function CampaignsPage() {
                 <div className="mb-5 flex items-center justify-between">
                   <div>
                     <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/38">Campaign Records</div>
-                    <h2 className="mt-1 font-headline text-[28px] font-semibold tracking-[-0.03em] text-white">All Campaigns</h2>
+                    <h2 className="mt-1 font-headline text-[28px] font-semibold tracking-[-0.03em] text-white">{showHistory ? "Old / Deleted Campaigns" : "All Campaigns"}</h2>
                   </div>
-                  <Badge color="primary" className="!uppercase !tracking-[0.1em]">{campaignCards.length} Total</Badge>
+                  <Badge color="primary" className="!uppercase !tracking-[0.1em]">{campaignCards.filter(item => showHistory ? item.status === "archived" : item.status !== "archived").length} Total</Badge>
                 </div>
+
+                <button type="button" onClick={() => setShowHistory(!showHistory)} className="mb-4 rounded-lg border border-white/15 px-3 py-2 text-xs">{showHistory ? "Show current campaigns" : "Show old / deleted campaigns"}</button>
 
                 <div className="space-y-3">
                   {loading ? (
@@ -269,7 +292,7 @@ export default function CampaignsPage() {
                       {apiError}
                     </div>
                   ) : null}
-                  {campaignCards.map((campaign) => (
+                  {campaignCards.filter(item => showHistory ? item.status === "archived" : item.status !== "archived").map((campaign) => (
                     <div key={campaign.id} className="rounded-[14px] border border-white/[0.06] bg-white/[0.025] p-3.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -282,11 +305,12 @@ export default function CampaignsPage() {
                           <p className="mt-1.5 text-[12px] leading-5 text-white/48">
                             {campaign.product} for {campaign.audience}
                           </p>
+                          {(campaign.start_date || campaign.end_date) && <p className="mt-1 text-xs text-white/50">UTC dates: {campaign.start_date || "No start date"} – {campaign.end_date || "No end date"}</p>}
                         </div>
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => openEditCampaign(campaign)} className="grid h-9 w-9 place-items-center rounded-[10px] border border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.06]" aria-label="Edit campaign">
+                          {!showHistory && <button type="button" onClick={() => openEditCampaign(campaign)} className="grid h-9 w-9 place-items-center rounded-[10px] border border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.06]" aria-label="Edit campaign">
                             <Pencil size={14} strokeWidth={2.1} aria-hidden="true" />
-                          </button>
+                          </button>}
                         </div>
                       </div>
 
@@ -311,14 +335,16 @@ export default function CampaignsPage() {
                       {["completed", "archived"].includes(campaign.status) ? <p className="mt-3 text-[11px] text-white/46">This campaign is retained as read-only history.</p> : null}
 
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <button
+                        {campaign.status === "archived" && <Link href="/admin/analytics" className="inline-flex h-8 items-center rounded-[9px] border border-white/15 px-3 text-[10px] uppercase text-white/80">View analytics (select campaign)</Link>}
+                        {campaign.status !== "archived" && <button type="button" onClick={() => void removeCampaign(campaign)} className="inline-flex h-8 items-center rounded-[9px] border border-red-400/30 px-3 text-[10px] uppercase text-red-200">Delete campaign</button>}
+                        {!showHistory && <button
                           type="button"
                           onClick={() => openExistingCampaign(campaign)}
                           className="inline-flex h-8 items-center gap-2 rounded-[9px] border border-white/12 bg-white/[0.03] px-3 text-[10px] font-semibold uppercase tracking-[0.1em] text-white/82 hover:bg-white/[0.06]"
                         >
                           <SlidersHorizontal size={14} strokeWidth={2.1} aria-hidden="true" />
                           Open Setup
-                        </button>
+                        </button>}
                         {campaign.status === "active" ? (
                           <button
                             type="button"
@@ -377,6 +403,7 @@ export default function CampaignsPage() {
 
                   <form onSubmit={saveDraftAndContinue}>
                     <div className="mt-7 space-y-5">
+                      <CampaignSuggestions campaign={draft} onApply={setDraft} />
                       <CampaignField
                         label="Campaign Name"
                         value={draft.name}
@@ -397,6 +424,18 @@ export default function CampaignsPage() {
                         value={draft.goal}
                         onChange={(value) => setDraft((current) => ({ ...current, goal: value }))}
                       />
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/70">
+                        Add contact numbers (optional)
+                        <textarea value={contactNumbers} onChange={(event) => setContactNumbers(event.target.value)} rows={4}
+                          placeholder={"+12025550101\n+12025550102"}
+                          className="mt-2 w-full rounded-[12px] border border-white/10 bg-[#151824] p-4 text-sm font-normal normal-case tracking-normal text-white" />
+                        <span className="mt-2 block font-normal normal-case tracking-normal text-white/50">One number per line or separated by commas. Contacts are saved to CRM; no calls or messages are sent. Assign the campaign to an agent in Leads & CRM before activation.</span>
+                      </label>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="text-xs text-white/70">Start date (optional, UTC)<input type="date" value={startDate} onChange={event => setStartDate(event.target.value)} className="mt-2 w-full rounded-[10px] border border-white/10 bg-[#151824] p-3 text-white [color-scheme:dark]" /></label>
+                        <label className="text-xs text-white/70">End date (optional, UTC)<input type="date" value={endDate} min={startDate || undefined} onChange={event => setEndDate(event.target.value)} className="mt-2 w-full rounded-[10px] border border-white/10 bg-[#151824] p-3 text-white [color-scheme:dark]" /></label>
+                      </div>
+                      <p className="text-xs text-white/50">The campaign is available through the end date in UTC, then moves to old campaigns with its history retained.</p>
                     </div>
 
                     {error && (

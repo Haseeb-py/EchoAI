@@ -61,9 +61,12 @@ def ensure_operational_columns():
             "script_snapshot_json": "TEXT DEFAULT '{}'",
             "persona_snapshot_json": "TEXT DEFAULT '{}'",
             "call_direction": "VARCHAR(16) DEFAULT 'outbound'",
+            "start_date": "DATE",
+            "end_date": "DATE",
         },
         "calls": {
             "agent_id": "VARCHAR(36)",
+            "is_test": "BOOLEAN NOT NULL DEFAULT 0",
             "outcome": "VARCHAR(80)",
             "summary": "TEXT DEFAULT ''",
             "analysis_json": "TEXT DEFAULT '{}'",
@@ -132,12 +135,24 @@ async def lifespan(_app: FastAPI):
         get_system_setting(db)
         backfill_knowledge(db)
     processor = asyncio.create_task(run_post_call_jobs())
+    async def expire_campaign_worker():
+        while True:
+            try:
+                with SessionLocal() as db:
+                    campaigns.expire_campaigns(db)
+            except Exception:
+                logger.exception("Campaign expiry check failed")
+            await asyncio.sleep(30)
+    expiry_processor = asyncio.create_task(expire_campaign_worker())
     try:
         yield
     finally:
         processor.cancel()
+        expiry_processor.cancel()
         with suppress(asyncio.CancelledError):
             await processor
+        with suppress(asyncio.CancelledError):
+            await expiry_processor
 
 
 app = FastAPI(title="EchoAI Backend", version="0.1.0", lifespan=lifespan)

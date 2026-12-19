@@ -80,7 +80,7 @@ class ResponseGenerationServiceTests(unittest.IsolatedAsyncioTestCase):
         service.set_context_provider(provider)
         await service.handle_transcript_event(_event("What is the cancellation fee?", 1))
         self.assertEqual(generator.requests, [])
-        self.assertEqual([response.text for response in responses], ["I don't have that detail in the approved material."])
+        self.assertEqual([response.text for response in responses], ["I don't have that detail in the approved material. Would you like a supervisor to help?"])
 
     async def test_same_final_turn_replayed_four_times_generates_once(self):
         generator = _Generator()

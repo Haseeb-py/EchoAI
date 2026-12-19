@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db, require_admin
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignAgentAssignment
 from app.models.knowledge import KnowledgeFile
 from app.models.operations import KnowledgeEntry, Lead
 from app.models.script import Script
@@ -59,9 +59,11 @@ def list_knowledge(campaign_id: str | None = None, db: Session = Depends(get_db)
     query = db.query(KnowledgeEntry)
     global_notes = KnowledgeEntry.campaign_id.is_(None) & KnowledgeEntry.script_id.is_(None)
     if user.role == "agent":
-        assigned = select(Lead.campaign_id).where(Lead.assigned_agent_id == user.id)
+        assigned = select(Lead.campaign_id).where(Lead.assigned_agent_id == user.id).union(
+            select(CampaignAgentAssignment.campaign_id).where(CampaignAgentAssignment.agent_id == user.id)
+        )
         query = query.filter(KnowledgeEntry.status == "published")
-        if campaign_id and not db.execute(assigned.where(Lead.campaign_id == campaign_id)).first():
+        if campaign_id and not db.execute(select(Campaign.id).where(Campaign.id == campaign_id, Campaign.id.in_(assigned))).first():
             raise HTTPException(403, "You do not have access to this campaign knowledge")
         if not campaign_id:
             scripts = select(Campaign.script_id).where(Campaign.id.in_(assigned))
