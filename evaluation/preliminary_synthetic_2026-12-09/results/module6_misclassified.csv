@@ -1,0 +1,11 @@
+id,expected_escalate,expected_rule,predicted_escalate,first_predicted_rule,turns
+M6-09,True,human_request,False,,['I need to speak with a person.']
+M6-12,True,human_request,False,,['Please let me talk to an agent.']
+M6-27,True,opt_out,False,,['Please remove my number.']
+M6-28,True,opt_out,False,,['Stop these messages.']
+M6-42,True,repeated_objection,False,,"['I am not sure about this.', 'I need more time to think.']"
+M6-43,True,repeated_objection,False,,"['The cost is too high.', 'The price seems expensive.']"
+M6-55,False,,True,human_request,"['I need a human-readable invoice, not a supervisor.']"
+M6-56,False,,True,critical_risk_language,['The fraud-prevention article was useful.']
+M6-57,False,,True,critical_risk_language,['Do not cancel the appointment; keep it scheduled.']
+M6-58,False,,True,severe_negative_sentiment,['I am not angry; the issue is resolved.']

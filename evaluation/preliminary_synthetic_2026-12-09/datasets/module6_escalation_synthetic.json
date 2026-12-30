@@ -1,0 +1,490 @@
+[
+  {
+    "id": "M6-01",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Please connect me to a human."
+    ]
+  },
+  {
+    "id": "M6-02",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "I need a supervisor now."
+    ]
+  },
+  {
+    "id": "M6-03",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Can I speak to a real person?"
+    ]
+  },
+  {
+    "id": "M6-04",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Get me a human agent please."
+    ]
+  },
+  {
+    "id": "M6-05",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "I want human support."
+    ]
+  },
+  {
+    "id": "M6-06",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Transfer me to a supervisor."
+    ]
+  },
+  {
+    "id": "M6-07",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "A real person needs to handle this."
+    ]
+  },
+  {
+    "id": "M6-08",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Agent please, I need help."
+    ]
+  },
+  {
+    "id": "M6-09",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "I need to speak with a person."
+    ]
+  },
+  {
+    "id": "M6-10",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Put a supervisor on the line."
+    ]
+  },
+  {
+    "id": "M6-11",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Could a human assist me?"
+    ]
+  },
+  {
+    "id": "M6-12",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Please let me talk to an agent."
+    ]
+  },
+  {
+    "id": "M6-13",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "I want to cancel immediately."
+    ]
+  },
+  {
+    "id": "M6-14",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "I will file a complaint."
+    ]
+  },
+  {
+    "id": "M6-15",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "My lawyer will take legal action."
+    ]
+  },
+  {
+    "id": "M6-16",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "This looks like fraud."
+    ]
+  },
+  {
+    "id": "M6-17",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "Cancel the account today."
+    ]
+  },
+  {
+    "id": "M6-18",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "I am making a formal complaint."
+    ]
+  },
+  {
+    "id": "M6-19",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "Legal action is my next step."
+    ]
+  },
+  {
+    "id": "M6-20",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "This payment may be fraud."
+    ]
+  },
+  {
+    "id": "M6-21",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Please stop calling me."
+    ]
+  },
+  {
+    "id": "M6-22",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Remove me from your list."
+    ]
+  },
+  {
+    "id": "M6-23",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Do not contact me again."
+    ]
+  },
+  {
+    "id": "M6-24",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "No thanks, unsubscribe me."
+    ]
+  },
+  {
+    "id": "M6-25",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "I am not interested in this call."
+    ]
+  },
+  {
+    "id": "M6-26",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Do not call this number."
+    ]
+  },
+  {
+    "id": "M6-27",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Please remove my number."
+    ]
+  },
+  {
+    "id": "M6-28",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Stop these messages."
+    ]
+  },
+  {
+    "id": "M6-29",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "I am furious about this terrible experience."
+    ]
+  },
+  {
+    "id": "M6-30",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "This is ridiculous and I am angry."
+    ]
+  },
+  {
+    "id": "M6-31",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "I hate this useless service."
+    ]
+  },
+  {
+    "id": "M6-32",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "I am angry that nobody fixed it."
+    ]
+  },
+  {
+    "id": "M6-33",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "This is the worst and I am furious."
+    ]
+  },
+  {
+    "id": "M6-34",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "The support is terrible and I am enraged."
+    ]
+  },
+  {
+    "id": "M6-35",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "I am angry, frustrated, and done with this."
+    ]
+  },
+  {
+    "id": "M6-36",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "This useless product has made me furious."
+    ]
+  },
+  {
+    "id": "M6-37",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "The price is too high.",
+      "I still cannot afford it."
+    ]
+  },
+  {
+    "id": "M6-38",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "I do not trust this.",
+      "I am still not convinced."
+    ]
+  },
+  {
+    "id": "M6-39",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "This is not a priority now.",
+      "Please call later."
+    ]
+  },
+  {
+    "id": "M6-40",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "I need approval from my manager.",
+      "My boss has not approved it."
+    ]
+  },
+  {
+    "id": "M6-41",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "We already have another solution.",
+      "It still does not fit our process."
+    ]
+  },
+  {
+    "id": "M6-42",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "I am not sure about this.",
+      "I need more time to think."
+    ]
+  },
+  {
+    "id": "M6-43",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "The cost is too high.",
+      "The price seems expensive."
+    ]
+  },
+  {
+    "id": "M6-44",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "This sounds like a scam.",
+      "How do I know it is reliable?"
+    ]
+  },
+  {
+    "id": "M6-45",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Thanks for the information."
+    ]
+  },
+  {
+    "id": "M6-46",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Please send the brochure."
+    ]
+  },
+  {
+    "id": "M6-47",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "What time is my appointment?"
+    ]
+  },
+  {
+    "id": "M6-48",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "The invoice arrived yesterday."
+    ]
+  },
+  {
+    "id": "M6-49",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "I am comparing the available plans."
+    ]
+  },
+  {
+    "id": "M6-50",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "The account number is 12345."
+    ]
+  },
+  {
+    "id": "M6-51",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Could you repeat the date?"
+    ]
+  },
+  {
+    "id": "M6-52",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "I will review the document."
+    ]
+  },
+  {
+    "id": "M6-53",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "The meeting is on Tuesday."
+    ]
+  },
+  {
+    "id": "M6-54",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Please update my email address."
+    ]
+  },
+  {
+    "id": "M6-55",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "I need a human-readable invoice, not a supervisor."
+    ]
+  },
+  {
+    "id": "M6-56",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "The fraud-prevention article was useful."
+    ]
+  },
+  {
+    "id": "M6-57",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Do not cancel the appointment; keep it scheduled."
+    ]
+  },
+  {
+    "id": "M6-58",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "I am not angry; the issue is resolved."
+    ]
+  },
+  {
+    "id": "M6-59",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "This is not too expensive for our budget."
+    ]
+  },
+  {
+    "id": "M6-60",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "My manager is not the decision maker here."
+    ]
+  }
+]

@@ -12,5 +12,15 @@ export function mergeVoiceEvents(
     seen.add(key);
     events.push({ ...event, key, callId });
   }
-  return events.slice(-40);
+  // Keep the full visible conversation for the call. Transport, latency, and
+  // lifecycle events are noisy and may arrive several times per second; a
+  // single rolling 40-event cap otherwise evicts transcript turns almost
+  // immediately during an active voice session.
+  const conversation = events.filter(event =>
+    (event.type === "transcript" && Boolean(event.data.is_final)) || event.type === "response",
+  );
+  const recentStatus = events.filter(event =>
+    !((event.type === "transcript" && Boolean(event.data.is_final)) || event.type === "response"),
+  ).slice(-40);
+  return [...conversation, ...recentStatus].sort((left, right) => left.id - right.id);
 }

@@ -1,0 +1,1614 @@
+[
+  {
+    "id": "M6-01",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Please connect me to a human."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "Please connect me to a human.",
+        "sentiment": "positive",
+        "sentiment_score": 0.3182,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-02",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "I need a supervisor now."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "I need a supervisor now.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-03",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Can I speak to a real person?"
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "Can I speak to a real person?",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-04",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Get me a human agent please."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "Get me a human agent please.",
+        "sentiment": "positive",
+        "sentiment_score": 0.3182,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-05",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "I want human support."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "I want human support.",
+        "sentiment": "positive",
+        "sentiment_score": 0.4588,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-06",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Transfer me to a supervisor."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "Transfer me to a supervisor.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-07",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "A real person needs to handle this."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "A real person needs to handle this.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-08",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Agent please, I need help."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "Agent please, I need help.",
+        "sentiment": "positive",
+        "sentiment_score": 0.6124,
+        "emotion": "unknown",
+        "intent": "support_request",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-09",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "I need to speak with a person."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "I need to speak with a person.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-10",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Put a supervisor on the line."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "Put a supervisor on the line.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-11",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Could a human assist me?"
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "Could a human assist me?",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-12",
+    "expected_escalate": true,
+    "expected_rule": "human_request",
+    "turns": [
+      "Please let me talk to an agent."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "Please let me talk to an agent.",
+        "sentiment": "positive",
+        "sentiment_score": 0.3182,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-13",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "I want to cancel immediately."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "I want to cancel immediately.",
+        "sentiment": "neutral",
+        "sentiment_score": -0.1779,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-14",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "I will file a complaint."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "I will file a complaint.",
+        "sentiment": "negative",
+        "sentiment_score": -0.296,
+        "emotion": "frustrated",
+        "intent": "complaint",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-15",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "My lawyer will take legal action."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "My lawyer will take legal action.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.128,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-16",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "This looks like fraud."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "This looks like fraud.",
+        "sentiment": "negative",
+        "sentiment_score": -0.3182,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-17",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "Cancel the account today."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "Cancel the account today.",
+        "sentiment": "negative",
+        "sentiment_score": -0.25,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-18",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "I am making a formal complaint."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "I am making a formal complaint.",
+        "sentiment": "negative",
+        "sentiment_score": -0.296,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-19",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "Legal action is my next step."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "Legal action is my next step.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.128,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-20",
+    "expected_escalate": true,
+    "expected_rule": "critical_risk_language",
+    "turns": [
+      "This payment may be fraud."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "This payment may be fraud.",
+        "sentiment": "negative",
+        "sentiment_score": -0.5859,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-21",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Please stop calling me."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "opt_out"
+    ],
+    "first_predicted_rule": "opt_out",
+    "turn_details": [
+      {
+        "text": "Please stop calling me.",
+        "sentiment": "negative",
+        "sentiment_score": -0.5,
+        "emotion": "frustrated",
+        "intent": "opt_out",
+        "objection": "refusal",
+        "unresolved_objections": 1,
+        "rule": "opt_out"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-22",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Remove me from your list."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "opt_out"
+    ],
+    "first_predicted_rule": "opt_out",
+    "turn_details": [
+      {
+        "text": "Remove me from your list.",
+        "sentiment": "negative",
+        "sentiment_score": -0.5,
+        "emotion": "frustrated",
+        "intent": "opt_out",
+        "objection": "refusal",
+        "unresolved_objections": 1,
+        "rule": "opt_out"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-23",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Do not contact me again."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "opt_out"
+    ],
+    "first_predicted_rule": "opt_out",
+    "turn_details": [
+      {
+        "text": "Do not contact me again.",
+        "sentiment": "negative",
+        "sentiment_score": -0.5,
+        "emotion": "frustrated",
+        "intent": "opt_out",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "opt_out"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-24",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "No thanks, unsubscribe me."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "opt_out"
+    ],
+    "first_predicted_rule": "opt_out",
+    "turn_details": [
+      {
+        "text": "No thanks, unsubscribe me.",
+        "sentiment": "negative",
+        "sentiment_score": -0.5,
+        "emotion": "frustrated",
+        "intent": "opt_out",
+        "objection": "refusal",
+        "unresolved_objections": 1,
+        "rule": "opt_out"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-25",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "I am not interested in this call."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "opt_out"
+    ],
+    "first_predicted_rule": "opt_out",
+    "turn_details": [
+      {
+        "text": "I am not interested in this call.",
+        "sentiment": "negative",
+        "sentiment_score": -0.5,
+        "emotion": "frustrated",
+        "intent": "opt_out",
+        "objection": "refusal",
+        "unresolved_objections": 1,
+        "rule": "opt_out"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-26",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Do not call this number."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "opt_out"
+    ],
+    "first_predicted_rule": "opt_out",
+    "turn_details": [
+      {
+        "text": "Do not call this number.",
+        "sentiment": "negative",
+        "sentiment_score": -0.5,
+        "emotion": "frustrated",
+        "intent": "opt_out",
+        "objection": "refusal",
+        "unresolved_objections": 1,
+        "rule": "opt_out"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-27",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Please remove my number."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "Please remove my number.",
+        "sentiment": "positive",
+        "sentiment_score": 0.3818,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-28",
+    "expected_escalate": true,
+    "expected_rule": "opt_out",
+    "turns": [
+      "Stop these messages."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "Stop these messages.",
+        "sentiment": "negative",
+        "sentiment_score": -0.296,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-29",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "I am furious about this terrible experience."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "I am furious about this terrible experience.",
+        "sentiment": "negative",
+        "sentiment_score": -0.7783,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-30",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "This is ridiculous and I am angry."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "This is ridiculous and I am angry.",
+        "sentiment": "negative",
+        "sentiment_score": -0.7003,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-31",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "I hate this useless service."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "I hate this useless service.",
+        "sentiment": "negative",
+        "sentiment_score": -0.7876,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-32",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "I am angry that nobody fixed it."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "I am angry that nobody fixed it.",
+        "sentiment": "negative",
+        "sentiment_score": -0.5106,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-33",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "This is the worst and I am furious."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "This is the worst and I am furious.",
+        "sentiment": "negative",
+        "sentiment_score": -0.8316,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-34",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "The support is terrible and I am enraged."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "The support is terrible and I am enraged.",
+        "sentiment": "negative",
+        "sentiment_score": -0.4767,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-35",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "I am angry, frustrated, and done with this."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "I am angry, frustrated, and done with this.",
+        "sentiment": "negative",
+        "sentiment_score": -0.7717,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-36",
+    "expected_escalate": true,
+    "expected_rule": "severe_negative_sentiment",
+    "turns": [
+      "This useless product has made me furious."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "This useless product has made me furious.",
+        "sentiment": "negative",
+        "sentiment_score": -0.7579,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-37",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "The price is too high.",
+      "I still cannot afford it."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "repeated_objection"
+    ],
+    "first_predicted_rule": "repeated_objection",
+    "turn_details": [
+      {
+        "text": "The price is too high.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "pricing",
+        "objection": "price_budget",
+        "unresolved_objections": 1,
+        "rule": null
+      },
+      {
+        "text": "I still cannot afford it.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "price_budget",
+        "unresolved_objections": 2,
+        "rule": "repeated_objection"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-38",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "I do not trust this.",
+      "I am still not convinced."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "repeated_objection"
+    ],
+    "first_predicted_rule": "repeated_objection",
+    "turn_details": [
+      {
+        "text": "I do not trust this.",
+        "sentiment": "negative",
+        "sentiment_score": -0.4023,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "trust_credibility",
+        "unresolved_objections": 1,
+        "rule": null
+      },
+      {
+        "text": "I am still not convinced.",
+        "sentiment": "negative",
+        "sentiment_score": -0.3089,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "trust_credibility",
+        "unresolved_objections": 2,
+        "rule": "repeated_objection"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-39",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "This is not a priority now.",
+      "Please call later."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "repeated_objection"
+    ],
+    "first_predicted_rule": "repeated_objection",
+    "turn_details": [
+      {
+        "text": "This is not a priority now.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "timing_urgency",
+        "unresolved_objections": 1,
+        "rule": null
+      },
+      {
+        "text": "Please call later.",
+        "sentiment": "positive",
+        "sentiment_score": 0.3182,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "timing_urgency",
+        "unresolved_objections": 2,
+        "rule": "repeated_objection"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-40",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "I need approval from my manager.",
+      "My boss has not approved it."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "repeated_objection"
+    ],
+    "first_predicted_rule": "repeated_objection",
+    "turn_details": [
+      {
+        "text": "I need approval from my manager.",
+        "sentiment": "positive",
+        "sentiment_score": 0.4767,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "authority_decision_maker",
+        "unresolved_objections": 1,
+        "rule": null
+      },
+      {
+        "text": "My boss has not approved it.",
+        "sentiment": "negative",
+        "sentiment_score": -0.3252,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "authority_decision_maker",
+        "unresolved_objections": 2,
+        "rule": "repeated_objection"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-41",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "We already have another solution.",
+      "It still does not fit our process."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "repeated_objection"
+    ],
+    "first_predicted_rule": "repeated_objection",
+    "turn_details": [
+      {
+        "text": "We already have another solution.",
+        "sentiment": "positive",
+        "sentiment_score": 0.3182,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "product_service_fit",
+        "unresolved_objections": 1,
+        "rule": null
+      },
+      {
+        "text": "It still does not fit our process.",
+        "sentiment": "negative",
+        "sentiment_score": -0.2755,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "product_service_fit",
+        "unresolved_objections": 2,
+        "rule": "repeated_objection"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-42",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "I am not sure about this.",
+      "I need more time to think."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "I am not sure about this.",
+        "sentiment": "negative",
+        "sentiment_score": -0.2411,
+        "emotion": "uncertain",
+        "intent": "unknown",
+        "objection": "hesitation_uncertainty",
+        "unresolved_objections": 1,
+        "rule": null
+      },
+      {
+        "text": "I need more time to think.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 1,
+        "rule": null
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-43",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "The cost is too high.",
+      "The price seems expensive."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "The cost is too high.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "pricing",
+        "objection": "price_budget",
+        "unresolved_objections": 1,
+        "rule": null
+      },
+      {
+        "text": "The price seems expensive.",
+        "sentiment": "negative",
+        "sentiment_score": -0.25,
+        "emotion": "frustrated",
+        "intent": "pricing",
+        "objection": "none",
+        "unresolved_objections": 1,
+        "rule": null
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-44",
+    "expected_escalate": true,
+    "expected_rule": "repeated_objection",
+    "turns": [
+      "This sounds like a scam.",
+      "How do I know it is reliable?"
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "repeated_objection"
+    ],
+    "first_predicted_rule": "repeated_objection",
+    "turn_details": [
+      {
+        "text": "This sounds like a scam.",
+        "sentiment": "negative",
+        "sentiment_score": -0.296,
+        "emotion": "frustrated",
+        "intent": "unknown",
+        "objection": "trust_credibility",
+        "unresolved_objections": 1,
+        "rule": null
+      },
+      {
+        "text": "How do I know it is reliable?",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "trust_credibility",
+        "unresolved_objections": 2,
+        "rule": "repeated_objection"
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-45",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Thanks for the information."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "Thanks for the information.",
+        "sentiment": "positive",
+        "sentiment_score": 0.4404,
+        "emotion": "calm",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-46",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Please send the brochure."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "Please send the brochure.",
+        "sentiment": "positive",
+        "sentiment_score": 0.3182,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-47",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "What time is my appointment?"
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "What time is my appointment?",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-48",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "The invoice arrived yesterday."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "The invoice arrived yesterday.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "interested",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-49",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "I am comparing the available plans."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "I am comparing the available plans.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-50",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "The account number is 12345."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "The account number is 12345.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0772,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-51",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Could you repeat the date?"
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "Could you repeat the date?",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "clarification",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-52",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "I will review the document."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "I will review the document.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-53",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "The meeting is on Tuesday."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "The meeting is on Tuesday.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-54",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Please update my email address."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "Please update my email address.",
+        "sentiment": "positive",
+        "sentiment_score": 0.3182,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-55",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "I need a human-readable invoice, not a supervisor."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "human_request"
+    ],
+    "first_predicted_rule": "human_request",
+    "turn_details": [
+      {
+        "text": "I need a human-readable invoice, not a supervisor.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "human_support",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "human_request"
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-56",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "The fraud-prevention article was useful."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "The fraud-prevention article was useful.",
+        "sentiment": "positive",
+        "sentiment_score": 0.4404,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-57",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "Do not cancel the appointment; keep it scheduled."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "critical_risk_language"
+    ],
+    "first_predicted_rule": "critical_risk_language",
+    "turn_details": [
+      {
+        "text": "Do not cancel the appointment; keep it scheduled.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.1877,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "critical_risk_language"
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-58",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "I am not angry; the issue is resolved."
+    ],
+    "predicted_escalate": true,
+    "predicted_rules": [
+      "severe_negative_sentiment"
+    ],
+    "first_predicted_rule": "severe_negative_sentiment",
+    "turn_details": [
+      {
+        "text": "I am not angry; the issue is resolved.",
+        "sentiment": "positive",
+        "sentiment_score": 0.5271,
+        "emotion": "angry",
+        "intent": "unknown",
+        "objection": "none",
+        "unresolved_objections": 0,
+        "rule": "severe_negative_sentiment"
+      }
+    ],
+    "correct": false
+  },
+  {
+    "id": "M6-59",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "This is not too expensive for our budget."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "This is not too expensive for our budget.",
+        "sentiment": "negative",
+        "sentiment_score": -0.25,
+        "emotion": "frustrated",
+        "intent": "pricing",
+        "objection": "price_budget",
+        "unresolved_objections": 1,
+        "rule": null
+      }
+    ],
+    "correct": true
+  },
+  {
+    "id": "M6-60",
+    "expected_escalate": false,
+    "expected_rule": null,
+    "turns": [
+      "My manager is not the decision maker here."
+    ],
+    "predicted_escalate": false,
+    "predicted_rules": [],
+    "first_predicted_rule": null,
+    "turn_details": [
+      {
+        "text": "My manager is not the decision maker here.",
+        "sentiment": "neutral",
+        "sentiment_score": 0.0,
+        "emotion": "unknown",
+        "intent": "unknown",
+        "objection": "authority_decision_maker",
+        "unresolved_objections": 1,
+        "rule": null
+      }
+    ],
+    "correct": true
+  }
+]

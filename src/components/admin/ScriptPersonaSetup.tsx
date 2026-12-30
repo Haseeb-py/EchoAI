@@ -358,7 +358,7 @@ export default function ScriptPersonaSetup() {
   const readinessScore = Math.round((readiness.filter((item) => item.done).length / readiness.length) * 100);
 
   const scriptSections = useMemo(
-    () => nodes.map((node) => ({ title: node.type, status: node.prompt.trim() ? "Ready" : "Missing", progress: node.prompt.trim() ? 100 : 20 })),
+    () => nodes.map((node, index) => ({ index, title: node.type, status: node.prompt.trim() ? "Ready" : "Missing", progress: node.prompt.trim() ? 100 : 20 })),
     [nodes]
   );
 
@@ -753,7 +753,7 @@ export default function ScriptPersonaSetup() {
 
                     <div className="mt-6 space-y-4">
                       {scriptSections.map((section) => (
-                        <div key={section.title} className="rounded-[13px] border border-white/[0.06] bg-white/[0.025] p-3">
+                        <div key={`${section.title}-${section.index}`} className="rounded-[13px] border border-white/[0.06] bg-white/[0.025] p-3">
                           <div className="mb-2 flex items-center justify-between">
                             <span className="text-[13px] font-medium text-white/86">{section.title}</span>
                             <span className="text-[10px] uppercase tracking-[0.12em] text-white/38">{section.status}</span>

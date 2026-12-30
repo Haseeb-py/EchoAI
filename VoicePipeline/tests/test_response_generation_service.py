@@ -225,6 +225,13 @@ class ResponseGenerationServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("[Name]", generator.requests[0].latest_customer_transcript)
         self.assertIn("Campaign", generator.requests[0].latest_customer_transcript)
 
+    async def test_agent_name_placeholder_is_sanitized_at_opening_generation_boundary(self):
+        generator = _Generator()
+        service = ResponseGenerationService(_PersonaManager(), generator)
+        await service.generate_opening_instruction("Hello, this is [Agent Name].", "call-agent-name")
+        self.assertNotIn("[Agent Name]", generator.requests[0].latest_customer_transcript)
+        self.assertIn("Campaign", generator.requests[0].latest_customer_transcript)
+
     async def test_context_failure_does_not_call_groq_with_generic_persona(self):
         generator = _Generator()
         service = ResponseGenerationService(_PersonaManager(), generator)
@@ -255,10 +262,28 @@ class ResponseGenerationServiceTests(unittest.IsolatedAsyncioTestCase):
         service.set_context_provider(provider)
         await service.handle_transcript_event(_event("What exactly is EchoAI?", 11))
         prompt = generator.requests[0].system_prompt
-        self.assertIn("answer a direct customer question", prompt)
+        self.assertIn("answer the customer's latest statement or direct question", prompt)
         self.assertIn("Do not invent or imply pricing", prompt)
         self.assertIn("EchoAI automates voice sales", prompt)
         self.assertIn("Keep the current stage", prompt)
+
+    async def test_campaign_prompt_does_not_repeat_opening_or_reask_answered_facts(self):
+        generator = _Generator()
+        service = ResponseGenerationService(_PersonaManager(), generator)
+
+        async def provider(_):
+            return {
+                "campaign": {"product": "SynchTravel", "audience": "travel agencies", "goal": "Qualify"},
+                "current_node": {"id": "discovery", "type": "discovery", "goal": "Learn monthly enquiry volume", "prompt": "Ask how many enquiries the agency handles monthly."},
+                "history": [{"speaker": "customer", "text": "We handle about 500 enquiries each month."}],
+            }
+
+        service.set_context_provider(provider)
+        await service.handle_transcript_event(_event("How does it manage hotel bookings?", 31))
+        prompt = generator.requests[0].system_prompt
+        self.assertIn("Never repeat an opening greeting", prompt)
+        self.assertIn("Treat information already present in the transcript as answered", prompt)
+        self.assertIn("Current stage type: discovery", prompt)
 
     async def test_cognitive_context_is_sent_to_groq_as_tone_guidance(self):
         generator = _Generator()

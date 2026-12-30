@@ -1,0 +1,30 @@
+{
+  "audit_date": "2026-12-09",
+  "results_are_fresh": true,
+  "suites": [
+    {
+      "name": "Backend unittest discovery",
+      "command": "$env:PYTHONPATH = (Resolve-Path .\\echoai-backend).Path; & .\\echoai-backend\\.venv\\Scripts\\python.exe -m unittest discover -s .\\echoai-backend\\tests -q",
+      "test_count": 95,
+      "passed": 95,
+      "failed": 0,
+      "notes": "A mocked cognitive-inference failure emits an expected resilience-test log line."
+    },
+    {
+      "name": "VoicePipeline unittest discovery",
+      "command": "$env:PYTHONPATH = (Resolve-Path .\\VoicePipeline\\src).Path; & .\\VoicePipeline\\.venv\\Scripts\\python.exe -m unittest discover -s .\\VoicePipeline\\tests -q",
+      "test_count": 25,
+      "passed": 25,
+      "failed": 0,
+      "notes": "Expected warning logs are emitted by mocked provider/takeover-recovery tests."
+    },
+    {
+      "name": "Frontend voice-events node test",
+      "command": "node --test .\\tools\\test-voice-events.mjs",
+      "test_count": 2,
+      "passed": 2,
+      "failed": 0,
+      "notes": "Node emitted a non-failing module-type warning."
+    }
+  ]
+}

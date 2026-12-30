@@ -1,0 +1,6 @@
+id,text,expected,predicted
+M4-14,The appointment went smoothly.,positive,neutral
+M4-29,Nobody has resolved my issue.,negative,neutral
+M4-42,Please call me on Tuesday.,neutral,positive
+M4-54,Please confirm the mailing address.,neutral,positive
+M4-58,The account was created in March.,neutral,positive

@@ -40,8 +40,10 @@ class GroqResponseGenerator:
                 "content": (
                     f"{request.system_prompt}\n\n"
                     "This is a live voice conversation. Give a direct, natural "
-                    "spoken answer in one or two concise sentences, then ask at "
-                    "most one necessary follow-up question."
+                    "spoken answer. Follow the campaign's response length and "
+                    "question rules. Ask a follow-up only when the current "
+                    "campaign stage requires information the customer has not "
+                    "already provided; do not add a question by default."
                 ),
             }
         ]

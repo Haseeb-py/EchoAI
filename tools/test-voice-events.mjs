@@ -23,3 +23,14 @@ test("new streams can reuse the numeric ID without rekeying the previous entry",
   const otherCall = mergeVoiceEvents(combined, "call-b", "stream-b", [transcript(273, "Other call")]);
   assert.deepEqual(otherCall.map(event => event.data.text), ["Other call"]);
 });
+
+test("conversation transcript remains visible after noisy transport events exceed the status buffer", () => {
+  let events = mergeVoiceEvents([], "call-a", "stream-a", [transcript(1, "Customer turn one")]);
+  for (let id = 2; id <= 80; id += 1) {
+    events = mergeVoiceEvents(events, "call-a", "stream-a", [
+      { id, type: "latency", data: { checkpoint: "audio", elapsed_ms: id } },
+    ]);
+  }
+  assert.deepEqual(events.filter(event => event.type === "transcript").map(event => event.data.text), ["Customer turn one"]);
+  assert.equal(events.filter(event => event.type === "latency").length, 40);
+});

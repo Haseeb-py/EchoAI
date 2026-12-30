@@ -153,7 +153,7 @@ def _start_worker(call: Call, session: VoiceSession, db: Session) -> None:
     if opening_instruction:
         # Authoring tools vary in placeholder casing and braces. Resolve every
         # agent/name placeholder before it crosses the worker/TTS boundary.
-        opening_instruction = re.sub(r"\[\s*(?:your\s+)?name\s*\]", persona_name, opening_instruction, flags=re.I)
+        opening_instruction = re.sub(r"\[\s*(?:(?:your|agent)\s+)?name\s*\]", persona_name, opening_instruction, flags=re.I)
         opening_instruction = re.sub(r"\{\{?\s*(?:agent[_\s-]*)?name\s*\}?\}", persona_name, opening_instruction, flags=re.I)
     try:
         response = httpx.post(

@@ -1,0 +1,261 @@
+{
+  "dataset_notice": "Synthetic, AI-assisted, preliminary labels; not independently validated by human experts.",
+  "module4_sentiment": {
+    "n": 60,
+    "accuracy": 0.9166666666666666,
+    "macro_f1": 0.9169719169719169,
+    "per_class": {
+      "positive": {
+        "precision": 0.8636363636363636,
+        "recall": 0.95,
+        "f1": 0.9047619047619048,
+        "support": 20
+      },
+      "negative": {
+        "precision": 1.0,
+        "recall": 0.95,
+        "f1": 0.9743589743589743,
+        "support": 20
+      },
+      "neutral": {
+        "precision": 0.8947368421052632,
+        "recall": 0.85,
+        "f1": 0.8717948717948718,
+        "support": 20
+      }
+    },
+    "confusion_matrix": {
+      "positive": {
+        "positive": 19,
+        "negative": 0,
+        "neutral": 1
+      },
+      "negative": {
+        "positive": 0,
+        "negative": 19,
+        "neutral": 1
+      },
+      "neutral": {
+        "positive": 3,
+        "negative": 0,
+        "neutral": 17
+      }
+    },
+    "mean_inference_ms": 1.5326333333333333
+  },
+  "module5_objection_primary": {
+    "n": 60,
+    "accuracy": 0.7666666666666667,
+    "macro_f1": 0.7955736393236393,
+    "per_class": {
+      "price_budget": {
+        "precision": 0.75,
+        "recall": 0.75,
+        "f1": 0.75,
+        "support": 8
+      },
+      "trust_credibility": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 8
+      },
+      "timing_urgency": {
+        "precision": 1.0,
+        "recall": 0.625,
+        "f1": 0.7692307692307693,
+        "support": 8
+      },
+      "authority_decision_maker": {
+        "precision": 1.0,
+        "recall": 0.7142857142857143,
+        "f1": 0.8333333333333333,
+        "support": 7
+      },
+      "product_service_fit": {
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571,
+        "support": 8
+      },
+      "hesitation_uncertainty": {
+        "precision": 1.0,
+        "recall": 0.5714285714285714,
+        "f1": 0.7272727272727273,
+        "support": 7
+      },
+      "refusal": {
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "support": 6
+      },
+      "none": {
+        "precision": 0.3684210526315789,
+        "recall": 0.875,
+        "f1": 0.5185185185185185,
+        "support": 8
+      }
+    },
+    "confusion_matrix": {
+      "price_budget": {
+        "price_budget": 6,
+        "trust_credibility": 0,
+        "timing_urgency": 0,
+        "authority_decision_maker": 0,
+        "product_service_fit": 0,
+        "hesitation_uncertainty": 0,
+        "refusal": 0,
+        "none": 2
+      },
+      "trust_credibility": {
+        "price_budget": 0,
+        "trust_credibility": 8,
+        "timing_urgency": 0,
+        "authority_decision_maker": 0,
+        "product_service_fit": 0,
+        "hesitation_uncertainty": 0,
+        "refusal": 0,
+        "none": 0
+      },
+      "timing_urgency": {
+        "price_budget": 0,
+        "trust_credibility": 0,
+        "timing_urgency": 5,
+        "authority_decision_maker": 0,
+        "product_service_fit": 0,
+        "hesitation_uncertainty": 0,
+        "refusal": 0,
+        "none": 3
+      },
+      "authority_decision_maker": {
+        "price_budget": 0,
+        "trust_credibility": 0,
+        "timing_urgency": 0,
+        "authority_decision_maker": 5,
+        "product_service_fit": 0,
+        "hesitation_uncertainty": 0,
+        "refusal": 0,
+        "none": 2
+      },
+      "product_service_fit": {
+        "price_budget": 1,
+        "trust_credibility": 0,
+        "timing_urgency": 0,
+        "authority_decision_maker": 0,
+        "product_service_fit": 6,
+        "hesitation_uncertainty": 0,
+        "refusal": 0,
+        "none": 1
+      },
+      "hesitation_uncertainty": {
+        "price_budget": 0,
+        "trust_credibility": 0,
+        "timing_urgency": 0,
+        "authority_decision_maker": 0,
+        "product_service_fit": 0,
+        "hesitation_uncertainty": 4,
+        "refusal": 0,
+        "none": 3
+      },
+      "refusal": {
+        "price_budget": 0,
+        "trust_credibility": 0,
+        "timing_urgency": 0,
+        "authority_decision_maker": 0,
+        "product_service_fit": 0,
+        "hesitation_uncertainty": 0,
+        "refusal": 5,
+        "none": 1
+      },
+      "none": {
+        "price_budget": 1,
+        "trust_credibility": 0,
+        "timing_urgency": 0,
+        "authority_decision_maker": 0,
+        "product_service_fit": 0,
+        "hesitation_uncertainty": 0,
+        "refusal": 0,
+        "none": 7
+      }
+    },
+    "mean_inference_ms": 1.4438
+  },
+  "module5_objection_multilabel": {
+    "n": 60,
+    "macro_f1": 0.84395884227817,
+    "per_label": {
+      "price_budget": {
+        "precision": 0.875,
+        "recall": 0.7777777777777778,
+        "f1": 0.823529411764706,
+        "support": 9
+      },
+      "trust_credibility": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 9
+      },
+      "timing_urgency": {
+        "precision": 1.0,
+        "recall": 0.625,
+        "f1": 0.7692307692307693,
+        "support": 8
+      },
+      "authority_decision_maker": {
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571,
+        "support": 8
+      },
+      "product_service_fit": {
+        "precision": 1.0,
+        "recall": 0.875,
+        "f1": 0.9333333333333333,
+        "support": 8
+      },
+      "hesitation_uncertainty": {
+        "precision": 0.8,
+        "recall": 0.5,
+        "f1": 0.6153846153846154,
+        "support": 8
+      },
+      "refusal": {
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "support": 6
+      }
+    }
+  },
+  "module6_escalation_binary": {
+    "n": 60,
+    "accuracy": 0.8333333333333334,
+    "macro_f1": 0.7948016415868673,
+    "per_class": {
+      "escalate": {
+        "precision": 0.9047619047619048,
+        "recall": 0.8636363636363636,
+        "f1": 0.8837209302325582,
+        "support": 44
+      },
+      "no_escalate": {
+        "precision": 0.6666666666666666,
+        "recall": 0.75,
+        "f1": 0.7058823529411765,
+        "support": 16
+      }
+    },
+    "confusion_matrix": {
+      "escalate": {
+        "escalate": 38,
+        "no_escalate": 6
+      },
+      "no_escalate": {
+        "escalate": 4,
+        "no_escalate": 12
+      }
+    }
+  }
+}

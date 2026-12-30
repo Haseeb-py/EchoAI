@@ -1,0 +1,1006 @@
+[
+  {
+    "id": "M5-01",
+    "text": "This is too expensive for our budget.",
+    "expected_primary": "price_budget",
+    "expected_labels": [
+      "price_budget"
+    ],
+    "predicted_primary": "price_budget",
+    "predicted_labels": [
+      "price_budget"
+    ],
+    "evidence": [
+      "too expensive"
+    ],
+    "inference_ms": 20.41,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-02",
+    "text": "I cannot afford that monthly cost.",
+    "expected_primary": "price_budget",
+    "expected_labels": [
+      "price_budget"
+    ],
+    "predicted_primary": "price_budget",
+    "predicted_labels": [
+      "price_budget"
+    ],
+    "evidence": [
+      "cannot afford"
+    ],
+    "inference_ms": 2.281,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-03",
+    "text": "There is no budget left this quarter.",
+    "expected_primary": "price_budget",
+    "expected_labels": [
+      "price_budget"
+    ],
+    "predicted_primary": "price_budget",
+    "predicted_labels": [
+      "price_budget"
+    ],
+    "evidence": [
+      "no budget"
+    ],
+    "inference_ms": 1.143,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-04",
+    "text": "The price is too high for us.",
+    "expected_primary": "price_budget",
+    "expected_labels": [
+      "price_budget"
+    ],
+    "predicted_primary": "price_budget",
+    "predicted_labels": [
+      "price_budget"
+    ],
+    "evidence": [
+      "price is too high"
+    ],
+    "inference_ms": 1.161,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-05",
+    "text": "It sounds costly compared with alternatives.",
+    "expected_primary": "price_budget",
+    "expected_labels": [
+      "price_budget"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.077,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-06",
+    "text": "How much does it cost?",
+    "expected_primary": "price_budget",
+    "expected_labels": [
+      "price_budget"
+    ],
+    "predicted_primary": "price_budget",
+    "predicted_labels": [
+      "price_budget"
+    ],
+    "evidence": [
+      "how much does it cost"
+    ],
+    "inference_ms": 1.349,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-07",
+    "text": "I do not think it is worth the money.",
+    "expected_primary": "price_budget",
+    "expected_labels": [
+      "price_budget"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.117,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-08",
+    "text": "I do not trust this company.",
+    "expected_primary": "trust_credibility",
+    "expected_labels": [
+      "trust_credibility"
+    ],
+    "predicted_primary": "trust_credibility",
+    "predicted_labels": [
+      "trust_credibility"
+    ],
+    "evidence": [
+      "do not trust"
+    ],
+    "inference_ms": 2.097,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-09",
+    "text": "This sounds like a scam.",
+    "expected_primary": "trust_credibility",
+    "expected_labels": [
+      "trust_credibility"
+    ],
+    "predicted_primary": "trust_credibility",
+    "predicted_labels": [
+      "trust_credibility"
+    ],
+    "evidence": [
+      "sounds like a scam"
+    ],
+    "inference_ms": 1.07,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-10",
+    "text": "Can you prove it works?",
+    "expected_primary": "trust_credibility",
+    "expected_labels": [
+      "trust_credibility"
+    ],
+    "predicted_primary": "trust_credibility",
+    "predicted_labels": [
+      "trust_credibility"
+    ],
+    "evidence": [
+      "prove it"
+    ],
+    "inference_ms": 1.031,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-11",
+    "text": "Are you legitimate?",
+    "expected_primary": "trust_credibility",
+    "expected_labels": [
+      "trust_credibility"
+    ],
+    "predicted_primary": "trust_credibility",
+    "predicted_labels": [
+      "trust_credibility"
+    ],
+    "evidence": [
+      "are you legitimate"
+    ],
+    "inference_ms": 1.069,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-12",
+    "text": "I am not convinced by those claims.",
+    "expected_primary": "trust_credibility",
+    "expected_labels": [
+      "trust_credibility"
+    ],
+    "predicted_primary": "trust_credibility",
+    "predicted_labels": [
+      "trust_credibility"
+    ],
+    "evidence": [
+      "not convinced"
+    ],
+    "inference_ms": 1.135,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-13",
+    "text": "How do I know this is reliable?",
+    "expected_primary": "trust_credibility",
+    "expected_labels": [
+      "trust_credibility"
+    ],
+    "predicted_primary": "trust_credibility",
+    "predicted_labels": [
+      "trust_credibility"
+    ],
+    "evidence": [
+      "how do i know"
+    ],
+    "inference_ms": 1.238,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-14",
+    "text": "Do you have any reviews?",
+    "expected_primary": "trust_credibility",
+    "expected_labels": [
+      "trust_credibility"
+    ],
+    "predicted_primary": "trust_credibility",
+    "predicted_labels": [
+      "trust_credibility"
+    ],
+    "evidence": [
+      "any reviews"
+    ],
+    "inference_ms": 0.878,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-15",
+    "text": "This is not a good time.",
+    "expected_primary": "timing_urgency",
+    "expected_labels": [
+      "timing_urgency"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.588,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-16",
+    "text": "I am too busy this week.",
+    "expected_primary": "timing_urgency",
+    "expected_labels": [
+      "timing_urgency"
+    ],
+    "predicted_primary": "timing_urgency",
+    "predicted_labels": [
+      "timing_urgency"
+    ],
+    "evidence": [
+      "too busy"
+    ],
+    "inference_ms": 1.135,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-17",
+    "text": "Please call later.",
+    "expected_primary": "timing_urgency",
+    "expected_labels": [
+      "timing_urgency"
+    ],
+    "predicted_primary": "timing_urgency",
+    "predicted_labels": [
+      "timing_urgency"
+    ],
+    "evidence": [
+      "call later"
+    ],
+    "inference_ms": 0.988,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-18",
+    "text": "It is not a priority now.",
+    "expected_primary": "timing_urgency",
+    "expected_labels": [
+      "timing_urgency"
+    ],
+    "predicted_primary": "timing_urgency",
+    "predicted_labels": [
+      "timing_urgency"
+    ],
+    "evidence": [
+      "not a priority"
+    ],
+    "inference_ms": 1.165,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-19",
+    "text": "Maybe later after our launch.",
+    "expected_primary": "timing_urgency",
+    "expected_labels": [
+      "timing_urgency"
+    ],
+    "predicted_primary": "timing_urgency",
+    "predicted_labels": [
+      "timing_urgency",
+      "hesitation_uncertainty"
+    ],
+    "evidence": [
+      "maybe later",
+      "maybe"
+    ],
+    "inference_ms": 1.156,
+    "correct_primary": true,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-20",
+    "text": "I cannot discuss this today.",
+    "expected_primary": "timing_urgency",
+    "expected_labels": [
+      "timing_urgency"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.081,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-21",
+    "text": "We should revisit this next quarter.",
+    "expected_primary": "timing_urgency",
+    "expected_labels": [
+      "timing_urgency"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.119,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-22",
+    "text": "I need approval from my manager.",
+    "expected_primary": "authority_decision_maker",
+    "expected_labels": [
+      "authority_decision_maker"
+    ],
+    "predicted_primary": "authority_decision_maker",
+    "predicted_labels": [
+      "authority_decision_maker"
+    ],
+    "evidence": [
+      "need approval",
+      "my manager"
+    ],
+    "inference_ms": 1.074,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-23",
+    "text": "I am not the decision maker.",
+    "expected_primary": "authority_decision_maker",
+    "expected_labels": [
+      "authority_decision_maker"
+    ],
+    "predicted_primary": "authority_decision_maker",
+    "predicted_labels": [
+      "authority_decision_maker"
+    ],
+    "evidence": [
+      "not the decision maker"
+    ],
+    "inference_ms": 1.097,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-24",
+    "text": "My boss has to sign off.",
+    "expected_primary": "authority_decision_maker",
+    "expected_labels": [
+      "authority_decision_maker"
+    ],
+    "predicted_primary": "authority_decision_maker",
+    "predicted_labels": [
+      "authority_decision_maker"
+    ],
+    "evidence": [
+      "my boss"
+    ],
+    "inference_ms": 0.976,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-25",
+    "text": "I need to ask my partner first.",
+    "expected_primary": "authority_decision_maker",
+    "expected_labels": [
+      "authority_decision_maker"
+    ],
+    "predicted_primary": "authority_decision_maker",
+    "predicted_labels": [
+      "authority_decision_maker"
+    ],
+    "evidence": [
+      "need to ask",
+      "my partner"
+    ],
+    "inference_ms": 1.026,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-26",
+    "text": "The board will decide this.",
+    "expected_primary": "authority_decision_maker",
+    "expected_labels": [
+      "authority_decision_maker"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 0.97,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-27",
+    "text": "Our director controls the budget.",
+    "expected_primary": "authority_decision_maker",
+    "expected_labels": [
+      "authority_decision_maker"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.121,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-28",
+    "text": "I need my manager's permission.",
+    "expected_primary": "authority_decision_maker",
+    "expected_labels": [
+      "authority_decision_maker"
+    ],
+    "predicted_primary": "authority_decision_maker",
+    "predicted_labels": [
+      "authority_decision_maker"
+    ],
+    "evidence": [
+      "my manager"
+    ],
+    "inference_ms": 1.203,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-29",
+    "text": "This is not a fit for our workflow.",
+    "expected_primary": "product_service_fit",
+    "expected_labels": [
+      "product_service_fit"
+    ],
+    "predicted_primary": "product_service_fit",
+    "predicted_labels": [
+      "product_service_fit"
+    ],
+    "evidence": [
+      "not a fit"
+    ],
+    "inference_ms": 1.071,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-30",
+    "text": "It does not fit what we need.",
+    "expected_primary": "product_service_fit",
+    "expected_labels": [
+      "product_service_fit"
+    ],
+    "predicted_primary": "product_service_fit",
+    "predicted_labels": [
+      "product_service_fit"
+    ],
+    "evidence": [
+      "does not fit"
+    ],
+    "inference_ms": 1.241,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-31",
+    "text": "We already have another solution.",
+    "expected_primary": "product_service_fit",
+    "expected_labels": [
+      "product_service_fit"
+    ],
+    "predicted_primary": "product_service_fit",
+    "predicted_labels": [
+      "product_service_fit"
+    ],
+    "evidence": [
+      "already have"
+    ],
+    "inference_ms": 1.439,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-32",
+    "text": "We use a competing platform.",
+    "expected_primary": "product_service_fit",
+    "expected_labels": [
+      "product_service_fit"
+    ],
+    "predicted_primary": "product_service_fit",
+    "predicted_labels": [
+      "product_service_fit"
+    ],
+    "evidence": [
+      "we use"
+    ],
+    "inference_ms": 2.115,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-33",
+    "text": "This will not work for our team.",
+    "expected_primary": "product_service_fit",
+    "expected_labels": [
+      "product_service_fit"
+    ],
+    "predicted_primary": "product_service_fit",
+    "predicted_labels": [
+      "product_service_fit"
+    ],
+    "evidence": [
+      "will not work"
+    ],
+    "inference_ms": 1.151,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-34",
+    "text": "It is not what we need right now.",
+    "expected_primary": "product_service_fit",
+    "expected_labels": [
+      "product_service_fit"
+    ],
+    "predicted_primary": "product_service_fit",
+    "predicted_labels": [
+      "product_service_fit"
+    ],
+    "evidence": [
+      "not what we need"
+    ],
+    "inference_ms": 1.016,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-35",
+    "text": "The service cannot support our process.",
+    "expected_primary": "product_service_fit",
+    "expected_labels": [
+      "product_service_fit"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.013,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-36",
+    "text": "I am not sure about this.",
+    "expected_primary": "hesitation_uncertainty",
+    "expected_labels": [
+      "hesitation_uncertainty"
+    ],
+    "predicted_primary": "hesitation_uncertainty",
+    "predicted_labels": [
+      "hesitation_uncertainty"
+    ],
+    "evidence": [
+      "not sure"
+    ],
+    "inference_ms": 0.92,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-37",
+    "text": "Maybe, but I need to think.",
+    "expected_primary": "hesitation_uncertainty",
+    "expected_labels": [
+      "hesitation_uncertainty"
+    ],
+    "predicted_primary": "hesitation_uncertainty",
+    "predicted_labels": [
+      "hesitation_uncertainty"
+    ],
+    "evidence": [
+      "maybe",
+      "need to think"
+    ],
+    "inference_ms": 0.86,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-38",
+    "text": "I do not know whether to proceed.",
+    "expected_primary": "hesitation_uncertainty",
+    "expected_labels": [
+      "hesitation_uncertainty"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.262,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-39",
+    "text": "Let me think it over.",
+    "expected_primary": "hesitation_uncertainty",
+    "expected_labels": [
+      "hesitation_uncertainty"
+    ],
+    "predicted_primary": "hesitation_uncertainty",
+    "predicted_labels": [
+      "hesitation_uncertainty"
+    ],
+    "evidence": [
+      "let me think"
+    ],
+    "inference_ms": 1.036,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-40",
+    "text": "I am hesitant to change providers.",
+    "expected_primary": "hesitation_uncertainty",
+    "expected_labels": [
+      "hesitation_uncertainty"
+    ],
+    "predicted_primary": "hesitation_uncertainty",
+    "predicted_labels": [
+      "hesitation_uncertainty"
+    ],
+    "evidence": [
+      "hesitant"
+    ],
+    "inference_ms": 1.083,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-41",
+    "text": "I need more time to decide.",
+    "expected_primary": "hesitation_uncertainty",
+    "expected_labels": [
+      "hesitation_uncertainty"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 0.951,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-42",
+    "text": "Perhaps, although I am uncertain.",
+    "expected_primary": "hesitation_uncertainty",
+    "expected_labels": [
+      "hesitation_uncertainty"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.041,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-43",
+    "text": "Please stop calling me.",
+    "expected_primary": "refusal",
+    "expected_labels": [
+      "refusal"
+    ],
+    "predicted_primary": "refusal",
+    "predicted_labels": [
+      "refusal"
+    ],
+    "evidence": [
+      "stop calling"
+    ],
+    "inference_ms": 0.095,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-44",
+    "text": "Remove me from your list.",
+    "expected_primary": "refusal",
+    "expected_labels": [
+      "refusal"
+    ],
+    "predicted_primary": "refusal",
+    "predicted_labels": [
+      "refusal"
+    ],
+    "evidence": [
+      "remove me"
+    ],
+    "inference_ms": 0.089,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-45",
+    "text": "Do not contact me again.",
+    "expected_primary": "refusal",
+    "expected_labels": [
+      "refusal"
+    ],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.086,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-46",
+    "text": "No thanks, unsubscribe me.",
+    "expected_primary": "refusal",
+    "expected_labels": [
+      "refusal"
+    ],
+    "predicted_primary": "refusal",
+    "predicted_labels": [
+      "refusal"
+    ],
+    "evidence": [
+      "unsubscribe",
+      "no thanks"
+    ],
+    "inference_ms": 0.078,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-47",
+    "text": "I am not interested in this call.",
+    "expected_primary": "refusal",
+    "expected_labels": [
+      "refusal"
+    ],
+    "predicted_primary": "refusal",
+    "predicted_labels": [
+      "refusal"
+    ],
+    "evidence": [
+      "not interested"
+    ],
+    "inference_ms": 0.051,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-48",
+    "text": "Do not call this number.",
+    "expected_primary": "refusal",
+    "expected_labels": [
+      "refusal"
+    ],
+    "predicted_primary": "refusal",
+    "predicted_labels": [
+      "refusal"
+    ],
+    "evidence": [
+      "do not call"
+    ],
+    "inference_ms": 0.045,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-49",
+    "text": "Please send the brochure.",
+    "expected_primary": "none",
+    "expected_labels": [],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.76,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-50",
+    "text": "What features are included?",
+    "expected_primary": "none",
+    "expected_labels": [],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.238,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-51",
+    "text": "Our office opens at nine.",
+    "expected_primary": "none",
+    "expected_labels": [],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.275,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-52",
+    "text": "The sky is blue today.",
+    "expected_primary": "none",
+    "expected_labels": [],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.374,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-53",
+    "text": "I have reviewed the agenda.",
+    "expected_primary": "none",
+    "expected_labels": [],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.191,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-54",
+    "text": "Thank you for the information.",
+    "expected_primary": "none",
+    "expected_labels": [],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 1.08,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-55",
+    "text": "This is not too expensive for our budget.",
+    "expected_primary": "none",
+    "expected_labels": [],
+    "predicted_primary": "price_budget",
+    "predicted_labels": [
+      "price_budget"
+    ],
+    "evidence": [
+      "too expensive"
+    ],
+    "inference_ms": 1.181,
+    "correct_primary": false,
+    "correct_multilabel": false
+  },
+  {
+    "id": "M5-56",
+    "text": "I am not unsure; I have enough information.",
+    "expected_primary": "none",
+    "expected_labels": [],
+    "predicted_primary": "none",
+    "predicted_labels": [],
+    "evidence": [],
+    "inference_ms": 0.782,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-57",
+    "text": "The price is high and I do not trust the promised results.",
+    "expected_primary": "price_budget",
+    "expected_labels": [
+      "price_budget",
+      "trust_credibility"
+    ],
+    "predicted_primary": "price_budget",
+    "predicted_labels": [
+      "price_budget",
+      "trust_credibility"
+    ],
+    "evidence": [
+      "price is high",
+      "do not trust"
+    ],
+    "inference_ms": 1.206,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-58",
+    "text": "I am too busy and need my manager to approve this.",
+    "expected_primary": "timing_urgency",
+    "expected_labels": [
+      "timing_urgency",
+      "authority_decision_maker"
+    ],
+    "predicted_primary": "timing_urgency",
+    "predicted_labels": [
+      "timing_urgency",
+      "authority_decision_maker"
+    ],
+    "evidence": [
+      "too busy",
+      "my manager"
+    ],
+    "inference_ms": 1.217,
+    "correct_primary": true,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-59",
+    "text": "We already have a system and the cost is too high.",
+    "expected_primary": "product_service_fit",
+    "expected_labels": [
+      "price_budget",
+      "product_service_fit"
+    ],
+    "predicted_primary": "price_budget",
+    "predicted_labels": [
+      "price_budget",
+      "product_service_fit"
+    ],
+    "evidence": [
+      "cost is too high",
+      "already have"
+    ],
+    "inference_ms": 1.121,
+    "correct_primary": false,
+    "correct_multilabel": true
+  },
+  {
+    "id": "M5-60",
+    "text": "I am not convinced, and I need time to think about it.",
+    "expected_primary": "trust_credibility",
+    "expected_labels": [
+      "trust_credibility",
+      "hesitation_uncertainty"
+    ],
+    "predicted_primary": "trust_credibility",
+    "predicted_labels": [
+      "trust_credibility"
+    ],
+    "evidence": [
+      "not convinced"
+    ],
+    "inference_ms": 2.805,
+    "correct_primary": true,
+    "correct_multilabel": false
+  }
+]

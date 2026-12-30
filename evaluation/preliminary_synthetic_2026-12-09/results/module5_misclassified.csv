@@ -1,0 +1,15 @@
+id,text,expected_primary,predicted_primary,expected_labels,predicted_labels
+M5-05,It sounds costly compared with alternatives.,price_budget,none,['price_budget'],[]
+M5-07,I do not think it is worth the money.,price_budget,none,['price_budget'],[]
+M5-15,This is not a good time.,timing_urgency,none,['timing_urgency'],[]
+M5-20,I cannot discuss this today.,timing_urgency,none,['timing_urgency'],[]
+M5-21,We should revisit this next quarter.,timing_urgency,none,['timing_urgency'],[]
+M5-26,The board will decide this.,authority_decision_maker,none,['authority_decision_maker'],[]
+M5-27,Our director controls the budget.,authority_decision_maker,none,['authority_decision_maker'],[]
+M5-35,The service cannot support our process.,product_service_fit,none,['product_service_fit'],[]
+M5-38,I do not know whether to proceed.,hesitation_uncertainty,none,['hesitation_uncertainty'],[]
+M5-41,I need more time to decide.,hesitation_uncertainty,none,['hesitation_uncertainty'],[]
+M5-42,"Perhaps, although I am uncertain.",hesitation_uncertainty,none,['hesitation_uncertainty'],[]
+M5-45,Do not contact me again.,refusal,none,['refusal'],[]
+M5-55,This is not too expensive for our budget.,none,price_budget,[],['price_budget']
+M5-59,We already have a system and the cost is too high.,product_service_fit,price_budget,"['price_budget', 'product_service_fit']","['price_budget', 'product_service_fit']"
