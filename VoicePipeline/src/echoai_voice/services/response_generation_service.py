@@ -35,6 +35,32 @@ def resolve_agent_name_placeholders(text: str, display_name: str) -> str:
     return re.sub(r"\{\{?\s*(?:agent[_\s-]*)?name\s*\}?\}", display_name, text, flags=re.I)
 
 
+def literal_opening(instruction: str) -> str | None:
+    """Treat authored spoken dialogue as dialogue, not an LLM prompt."""
+    value = instruction.strip()
+    explicit = re.match(r"^say exactly:\s*", value, re.I)
+    if explicit:
+        value = value[explicit.end():].strip()
+    value = value.strip('“”"').strip()
+    if not explicit and not re.match(r"^(?:hello|hi|good\s+(?:morning|afternoon|evening))\b", value, re.I):
+        return None
+    if not value or "\n" in value or len(value) > 500 or re.search(r"\[[^\]]+\]|\{[^}]+\}", value):
+        return None
+    return value
+
+
+def asks_identity(text: str) -> bool:
+    """Handle narrowly scoped identity questions without guessing company facts."""
+    text = re.sub(r"[^a-z0-9 ]+", "", text.casefold()).strip()
+    text = re.sub(r"^(?:i said|please tell me|tell me)\s+", "", text)
+    return bool(re.fullmatch(
+        r"(?:who are you|whats your name|what is your name|"
+        r"what(?: is|s)? (?:the )?name of (?:the |your )?(?:team|company|organization)|"
+        r"what(?: is|s)? your (?:company|team)(?: name)?|"
+        r"which (?:company|team) (?:are you (?:from|with)|do you represent))", text
+    ))
+
+
 @dataclass(slots=True)
 class ResponseGenerationService:
     """Consume final customer transcript events and generate AI responses."""
@@ -191,6 +217,10 @@ class ResponseGenerationService:
             timestamp_start=datetime.now(timezone.utc),
             timestamp_end=datetime.now(timezone.utc),
         )
+        spoken = literal_opening(instruction)
+        if spoken:
+            await self._emit_direct_response(event, self._generation, text=spoken)
+            return
         await self._generate_for_event(
             event, self._generation, fetch_context=False, append_customer=False,
         )
@@ -257,14 +287,23 @@ class ResponseGenerationService:
             prior_history = tuple(ConversationTurn(speaker=str(item.get("speaker", "customer")), text=str(item.get("text", ""))) for item in persisted_history)
         if append_customer:
             self.history_store.append_customer(event.text.strip())
+        campaign = context.get("campaign") if context else None
+        campaign_name = str((campaign or {}).get("name") or "").strip()
+        if campaign_name and append_customer and asks_identity(event.text):
+            # The backend's campaign name is authoritative, unlike a guessed
+            # external company or a generic persona. Still persist the real turn.
+            await self._emit_direct_response(
+                event, generation, persona_id=persona.id,
+                text=f"I'm EchoAI, the AI assistant for the {campaign_name} campaign.",
+            )
+            return
         if context and context.get("knowledge_lookup_missing"):
-            await self._emit_safe_recovery(
+            await self._emit_direct_response(
                 event, generation, persona_id=persona.id,
                 text="I don't have that detail in the approved material. Would you like a supervisor to help?",
             )
             return
         stage = context.get("current_node") if context else None
-        campaign = context.get("campaign") if context else None
         campaign_instructions = ""
         if context:
             knowledge = context.get("approved_knowledge") or []
@@ -276,12 +315,18 @@ class ResponseGenerationService:
             cognitive = context.get("cognitive") or {}
             sales = context.get("sales") or {}
             stage_prompt = str(stage.get("prompt", "") if stage else "")
-            import re
-            stage_prompt = re.sub(r"\[\s*(?:your\s+)?name\s*\]", persona.display_name, stage_prompt, flags=re.I)
-            stage_prompt = re.sub(r"\{\{?\s*(?:agent[_\s-]*)?name\s*\}?\}", persona.display_name, stage_prompt, flags=re.I)
+            stage_prompt = resolve_agent_name_placeholders(stage_prompt, persona.display_name)
+            if append_customer and stage and stage.get("type") == "opening":
+                stage_prompt = "Opening is not a customer-turn instruction; answer the latest customer message."
+            global_rules = context.get("conversation_rules") or []
+            if isinstance(global_rules, str):
+                global_rules = [global_rules]
+            rules_text = "\n".join(str(rule) for rule in global_rules if str(rule).strip())
             campaign_instructions = (
                 "\n\nCAMPAIGN INSTRUCTIONS (higher priority than generic persona wording):\n"
+                f"Campaign name: {campaign_name}\n"
                 f"Campaign product: {campaign.get('product', '') if campaign else ''}\n"
+                f"Global campaign conversation rules (apply throughout the call):\n{rules_text or 'None specified.'}\n"
                 f"Audience: {campaign.get('audience', '') if campaign else ''}\n"
                 f"Campaign goal: {campaign.get('goal', '') if campaign else ''}\n"
                 f"Campaign context: {campaign.get('context', '') if campaign else ''}\n"
@@ -307,13 +352,17 @@ class ResponseGenerationService:
                 "in the transcript as answered and do not ask for it again. Ask only for a specific "
                 "missing fact required by the current campaign stage, and omit a question when the "
                 "customer already supplied that fact. Resume the current stage only if its goal remains "
-                "incomplete after answering the latest customer message. "
+                "incomplete after answering the latest customer message. If the latest message is a direct question, "
+                "answer it and stop unless a clarification is indispensable to answering that question. "
+                "A booked or confirmed next step is never implied by interest alone. "
+                "Follow global campaign conversation rules even if a current stage suggests another question. "
+                "Never speak bracketed placeholders. "
                 "Keep the current stage when answering an unrelated question. Do not invent or imply "
                 "pricing, paid/free status, discounts, contract terms, integrations, availability, or "
                 "performance guarantees. If approved information is missing, say briefly that you do not "
                 "have that detail. Do not push email, a portal, or a follow-up when the customer wants to "
                 "discuss the matter on this call. Never claim that a message has been or will be sent, a callback arranged, or a lead saved unless the action actually happened. Offer human assistance without promising follow-up. Follow the current stage only after answering the customer. "
-                "Do not advance to another stage until the customer supplies the required information. "
+                "The backend independently tracks stage completion; do not force a question to advance it. "
                 "A buying signal is interest, not proof of a completed sale. Never infer a price, discount, "
                 "guarantee, policy, availability, or product fact from sales guidance. Respect any stop-contact request immediately."
             )
@@ -338,6 +387,10 @@ class ResponseGenerationService:
                 if not text_chunk:
                     continue
                 parts.append(text_chunk)
+                if not append_customer:
+                    # Opening text is short; buffer only this special turn so unresolved
+                    # model-invented placeholders cannot be spoken before validation.
+                    continue
                 if sequence == 0:
                     self._record_latency(LatencyCheckpointName.FIRST_RESPONSE_CHUNK, event.call_id, turn_id)
                 await self._emit_stream(
@@ -355,10 +408,16 @@ class ResponseGenerationService:
         except Exception:
             if generation == self._generation:
                 logger.warning("event=groq_response_failed call_id=%s turn_id=%s", event.call_id, turn_id)
-                await self._emit_safe_recovery(event, generation, persona_id=persona.id)
+                await self._emit_direct_response(event, generation, persona_id=persona.id)
             return
 
         if generation != self._generation:
+            return
+        if not append_customer:
+            greeting = resolve_agent_name_placeholders("".join(parts).strip(), persona.display_name)
+            if not greeting or re.search(r"\[[^\]]+\]|\{[^}]+\}", greeting):
+                greeting = "Hello, this is EchoAI. Is now a good time for a brief conversation?"
+            await self._emit_direct_response(event, generation, persona_id=persona.id, text=greeting)
             return
         await self._emit_stream(
             GeneratedResponseChunkEvent(
@@ -386,25 +445,29 @@ class ResponseGenerationService:
         if generation == self._generation:
             self.history_store.append_ai(generated_text)
 
-    async def _emit_safe_recovery(
+    async def _emit_direct_response(
         self, event: TranscriptEvent, generation: int, *, persona_id: str | None = None,
         text: str = "I’m sorry, I’m having trouble responding right now. Please repeat that in a moment.",
     ) -> None:
-        """Speak a deterministic, non-promissory failure response via normal TTS."""
+        """Emit a deterministic answer using the normal TTS, event and history path."""
         if generation != self._generation:
             return
         persona = self.persona_manager.get_active_persona()
         identity = persona_id or persona.id
+        self._record_latency(LatencyCheckpointName.FIRST_RESPONSE_CHUNK, event.call_id, event.turn_id)
         await self._emit_stream(GeneratedResponseChunkEvent(
             call_id=self._call_id, turn_id=event.turn_id, persona_id=identity,
             text=text, sequence=0, is_final=False, timestamp=datetime.now(timezone.utc),
         ))
+        if generation != self._generation:
+            return
         await self._emit_stream(GeneratedResponseChunkEvent(
             call_id=self._call_id, turn_id=event.turn_id, persona_id=identity,
             text="", sequence=1, is_final=True, timestamp=datetime.now(timezone.utc),
         ))
         if generation != self._generation:
             return
+        self._record_latency(LatencyCheckpointName.RESPONSE_TEXT_COMPLETED, event.call_id, event.turn_id)
         response = GeneratedResponseEvent(
             call_id=self._call_id, turn_id=event.turn_id, persona_id=identity,
             text=text, timestamp=datetime.now(timezone.utc),

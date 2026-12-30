@@ -22,6 +22,7 @@ from app.core.time import utcnow
 from app.models.voice_turn_receipt import VoiceTurnReceipt
 from app.services.cognitive_intelligence import as_payload, latest_turn_intelligence
 from app.services.sales_intelligence import as_payload as sales_as_payload, latest_turn_sales_intelligence
+from app.services.script_guidance import conversation_rules
 
 
 _CLARIFICATION_PREFIXES = (
@@ -192,8 +193,9 @@ def call_context(db: Session, call: Call, *, approved_knowledge: list[dict] | No
     latest_intelligence = latest_turn_intelligence(db, call.id)
     latest_sales = latest_turn_sales_intelligence(db, call.id)
     return {
-        "campaign": {"product": campaign.product, "audience": campaign.audience, "goal": campaign.goal, "context": campaign.context},
+        "campaign": {"name": campaign.name, "product": campaign.product, "audience": campaign.audience, "goal": campaign.goal, "context": campaign.context},
         "current_node": current,
+        "conversation_rules": conversation_rules(nodes),
         "history": history,
         "approved_knowledge": knowledge,
         "knowledge_lookup_missing": asks_for_reference(latest_customer_text) and not knowledge,

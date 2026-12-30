@@ -139,7 +139,7 @@ class LiveCallFlowTests(unittest.TestCase):
         response.raise_for_status = Mock()
         capability = Mock()
         capability.raise_for_status = Mock()
-        capability.json.return_value = {"worker_api_version": "echoai-takeover-v2"}
+        capability.json.return_value = {"worker_api_version": "echoai-campaign-guidance-v3"}
         with patch("app.api.routes.voice_sessions.settings", SimpleNamespace(voice_worker_url="http://worker", voice_worker_secret="secret")), \
              patch("app.api.routes.voice_sessions.httpx.get", return_value=capability), \
              patch("app.api.routes.voice_sessions.httpx.post", return_value=response) as post:
@@ -149,13 +149,22 @@ class LiveCallFlowTests(unittest.TestCase):
         self.assertIn("Friendly pilot", sent["system_prompt"])
         self.assertIn("warm", sent["system_prompt"])
 
+    def test_live_context_carries_campaign_name_and_global_rules_from_snapshot(self):
+        nodes = [dict(node) for node in NODES]
+        nodes[0]["conversation_rules"] = ["Keep responses under 25 words.", "Avoid unnecessary follow-ups."]
+        self.campaign.script_snapshot_json = json.dumps({"content": json.dumps({"nodes": nodes})})
+        self.db.commit()
+        context = call_context(self.db, self.call, approved_knowledge=[])
+        self.assertEqual(context["campaign"]["name"], self.campaign.name)
+        self.assertEqual(context["conversation_rules"], nodes[0]["conversation_rules"])
+
     def test_outbound_opening_resolves_case_insensitive_name_placeholder(self):
         self.campaign.call_direction = "outbound"
         self.campaign.persona_snapshot_json = json.dumps({"display_name": "Frozen Agent", "tone": "warm"})
         self.campaign.script_snapshot_json = json.dumps({"content": json.dumps({"nodes": [{"id": "opening", "type": "opening", "prompt": "Hello, this is [Your name] from EchoAI."}]})})
         session = VoiceSession(id=str(uuid4()), call_id=self.call.id, room_name="room", participant_identity="agent")
         self.db.add(session); self.db.commit()
-        response = Mock(); response.raise_for_status = Mock(); capability = Mock(); capability.raise_for_status = Mock(); capability.json.return_value = {"worker_api_version": "echoai-takeover-v2"}
+        response = Mock(); response.raise_for_status = Mock(); capability = Mock(); capability.raise_for_status = Mock(); capability.json.return_value = {"worker_api_version": "echoai-campaign-guidance-v3"}
         with patch("app.api.routes.voice_sessions.settings", SimpleNamespace(voice_worker_url="http://worker", voice_worker_secret="secret")), patch("app.api.routes.voice_sessions.httpx.get", return_value=capability), patch("app.api.routes.voice_sessions.httpx.post", return_value=response) as post:
             _start_worker(self.call, session, self.db)
         opening = post.call_args.kwargs["json"]["opening_instruction"]
@@ -172,7 +181,7 @@ class LiveCallFlowTests(unittest.TestCase):
         self.campaign.script_snapshot_json = json.dumps({"content": json.dumps({"nodes": nodes})})
         session = VoiceSession(id=str(uuid4()), call_id=self.call.id, room_name="room", participant_identity="agent")
         self.db.add(session); self.db.commit()
-        response = Mock(); response.raise_for_status = Mock(); capability = Mock(); capability.raise_for_status = Mock(); capability.json.return_value = {"worker_api_version": "echoai-takeover-v2"}
+        response = Mock(); response.raise_for_status = Mock(); capability = Mock(); capability.raise_for_status = Mock(); capability.json.return_value = {"worker_api_version": "echoai-campaign-guidance-v3"}
         with patch("app.api.routes.voice_sessions.settings", SimpleNamespace(voice_worker_url="http://worker", voice_worker_secret="secret")), patch("app.api.routes.voice_sessions.httpx.get", return_value=capability), patch("app.api.routes.voice_sessions.httpx.post", return_value=response) as post:
             _start_worker(self.call, session, self.db)
         self.assertEqual(post.call_args.kwargs["json"]["opening_instruction"], "Hello, this is Sarah from GrowthBridge.")

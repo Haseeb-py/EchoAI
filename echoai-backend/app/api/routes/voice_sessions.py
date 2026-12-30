@@ -27,12 +27,13 @@ from app.services.cognitive_intelligence import aggregate_call_experience, as_pa
 from app.services.sales_intelligence import aggregate_call_sales_intelligence, as_payload as sales_as_payload, persist_turn_sales_intelligence
 from app.services.escalation import create_escalation_if_needed, MISSING_REFERENCE_REASON
 from app.services.post_call import disconnect_call
+from app.services.script_guidance import opening_instruction
 from app.services.knowledge import retrieve_knowledge
 from app.schemas.voice_session import VoiceSessionCreate, VoiceSessionOut, VoiceSessionStatusOut, SupervisorTakeoverSessionOut
 
 router = APIRouter(prefix="/voice/sessions")
 logger = logging.getLogger(__name__)
-WORKER_API_VERSION = "echoai-takeover-v2"
+WORKER_API_VERSION = "echoai-campaign-guidance-v3"
 
 
 def check_worker_capabilities(timeout: float = 5) -> None:
@@ -43,22 +44,11 @@ def check_worker_capabilities(timeout: float = 5) -> None:
     response.raise_for_status()
     payload = response.json()
     if not isinstance(payload, dict) or payload.get("worker_api_version") != WORKER_API_VERSION:
-        raise ValueError("voice worker version does not support staged supervisor handoff")
+        raise ValueError("voice worker version differs from the backend campaign-guidance contract")
 
 
 def _opening_instruction_from_frozen_nodes(nodes: list[dict]) -> str | None:
-    """Use the frozen opening, but skip markdown headings from plain-text uploads."""
-    opening = next((str(node.get("prompt", "")).strip() for node in nodes if isinstance(node, dict) and node.get("type") == "opening"), "")
-    # Plain-text section parsing can make a document title the formal opening.
-    # Only in that malformed-heading case select the first actual spoken
-    # greeting already present in the same immutable snapshot.
-    if opening and not opening.lstrip().startswith("#"):
-        return opening
-    for node in nodes:
-        prompt = str(node.get("prompt", "")).strip() if isinstance(node, dict) else ""
-        if re.match(r"^(?:hello|hi|good\s+(?:morning|afternoon|evening))\b", prompt, re.I):
-            return prompt
-    return opening or None
+    return opening_instruction(nodes)
 
 
 def _mark_worker_failure(call: Call, session: VoiceSession, db: Session) -> None:
@@ -115,7 +105,7 @@ def _start_worker(call: Call, session: VoiceSession, db: Session) -> None:
         _mark_worker_failure(call, session, db)
         raise HTTPException(
             status_code=503,
-            detail="Voice worker is outdated. Restart the vendored EchoAI/VoicePipeline worker with Module 6 support.",
+            detail="Voice worker is outdated. Restart both the backend and the vendored EchoAI/VoicePipeline worker from the same revision.",
         ) from error
     campaign = db.query(Campaign).filter(Campaign.id == call.campaign_id).first()
     logger.info("event=voice_worker_start call_id=%s campaign_id=%s agent_id=%s room_name=%s", call.id, call.campaign_id, call.agent_id, session.room_name)
@@ -143,10 +133,11 @@ def _start_worker(call: Call, session: VoiceSession, db: Session) -> None:
     if persona_snapshot or persona:
         persona_tone = str(persona_snapshot.get("tone") or (persona.tone if persona else "professional"))
         persona_description = str(persona_snapshot.get("description") or (persona.description if persona else ""))
+        campaign_identity = f" Configured campaign: {campaign.name}. Product: {campaign.product}." if campaign else ""
         persona_payload = {
             "id": str(persona_snapshot.get("id") or (persona.id if persona else campaign.persona_id)),
             "display_name": persona_name, "description": persona_description,
-            "system_prompt": f"You are EchoAI's {persona_name} persona. Tone: {persona_tone}. {persona_description}",
+            "system_prompt": f"You are EchoAI's {persona_name} persona. Tone: {persona_tone}. {persona_description}{campaign_identity}",
             "tts": {"provider": "deepgram", "voice": "aura-2-asteria-en", "speech_rate": 1.0},
             "llm": {"temperature": 0.45},
         }

@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # The backend checks this at every managed-call start. Bumping it prevents an
 # already-running pre-Module-4 worker on port 8081 from silently serving new
 # calls without the diagnostic campaign-context behaviour.
-WORKER_API_VERSION = "echoai-takeover-v2"
+WORKER_API_VERSION = "echoai-campaign-guidance-v3"
 
 
 class PersonaSelection(BaseModel):

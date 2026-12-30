@@ -211,26 +211,91 @@ class ResponseGenerationServiceTests(unittest.IsolatedAsyncioTestCase):
         await service.generate_opening_instruction("Introduce the approved offer.", "call-a")
         self.assertEqual(len(generator.requests), 1)
 
-    async def test_opening_placeholder_is_sanitized_at_generation_boundary(self):
-        generator = _Generator()
-        service = ResponseGenerationService(_PersonaManager(), generator)
-        await service.generate_opening_instruction("Hello, this is [Your Name].", "call-placeholder")
-        self.assertNotIn("[Your Name]", generator.requests[0].latest_customer_transcript)
-        self.assertIn("Campaign", generator.requests[0].latest_customer_transcript)
+    async def test_literal_opening_is_spoken_exactly_and_name_placeholders_resolved(self):
+        for placeholder in ("[Your Name]", "[Name]", "[Agent Name]"):
+            generator = _Generator()
+            service = ResponseGenerationService(_PersonaManager(), generator)
+            responses, chunks = [], []
+            service.subscribe(responses.append)
+            service.subscribe_stream(chunks.append)
+            await service.generate_opening_instruction(f"Hello, this is {placeholder}.", "call-placeholder")
+            self.assertEqual(generator.requests, [])
+            self.assertEqual([response.text for response in responses], ["Hello, this is Campaign."])
+            self.assertEqual("".join(chunk.text for chunk in chunks), "Hello, this is Campaign.")
 
-    async def test_bare_name_placeholder_is_sanitized_at_opening_generation_boundary(self):
+    async def test_explicit_opening_is_not_paraphrased_or_repeated(self):
         generator = _Generator()
         service = ResponseGenerationService(_PersonaManager(), generator)
-        await service.generate_opening_instruction("Hello, this is [Name].", "call-bare-name")
-        self.assertNotIn("[Name]", generator.requests[0].latest_customer_transcript)
-        self.assertIn("Campaign", generator.requests[0].latest_customer_transcript)
+        responses = []
+        service.subscribe(responses.append)
+        instruction = 'Say exactly: "Hi, I\'m Sarah. How can I help?"'
+        await service.generate_opening_instruction(instruction, "call-a")
+        await service.generate_opening_instruction(instruction, "call-a")
+        self.assertEqual(generator.requests, [])
+        self.assertEqual([response.text for response in responses], ["Hi, I'm Sarah. How can I help?"])
 
-    async def test_agent_name_placeholder_is_sanitized_at_opening_generation_boundary(self):
+    async def test_generated_opening_sanitizes_model_invented_placeholder_before_tts(self):
+        class PlaceholderGenerator(_Generator):
+            async def stream(self, request):
+                self.requests.append(request)
+                yield "Hello, this is [Your "
+                yield "Name]."
+        generator = PlaceholderGenerator()
+        service = ResponseGenerationService(_PersonaManager(), generator)
+        chunks = []
+        service.subscribe_stream(chunks.append)
+        await service.generate_opening_instruction("Introduce the service.", "call-a")
+        self.assertEqual("".join(chunk.text for chunk in chunks), "Hello, this is Campaign.")
+
+    async def test_campaign_identity_question_does_not_trigger_discovery(self):
         generator = _Generator()
         service = ResponseGenerationService(_PersonaManager(), generator)
-        await service.generate_opening_instruction("Hello, this is [Agent Name].", "call-agent-name")
-        self.assertNotIn("[Agent Name]", generator.requests[0].latest_customer_transcript)
-        self.assertIn("Campaign", generator.requests[0].latest_customer_transcript)
+        responses = []
+        service.subscribe(responses.append)
+
+        async def provider(_):
+            return {"campaign": {"name": "SynchTravel - Smart Travel Sales"},
+                    "current_node": {"id": "discovery", "prompt": "Ask workflow."}}
+
+        service.set_context_provider(provider)
+        for i, question in enumerate(("Who are you?", "I said, what is the name of team?"), 1):
+            await service.handle_transcript_event(_event(question, i))
+        self.assertEqual(generator.requests, [])
+        self.assertEqual(len(responses), 2)
+        self.assertTrue(all("SynchTravel" in response.text and "?" not in response.text for response in responses))
+
+    async def test_frozen_global_rules_are_available_even_during_discovery(self):
+        generator = _Generator()
+        service = ResponseGenerationService(_PersonaManager(), generator)
+
+        async def provider(_):
+            return {"campaign": {"name": "SynchTravel"},
+                    "current_node": {"id": "discovery", "type": "discovery", "prompt": "Ask about workflow."},
+                    "conversation_rules": ["Keep replies under 25 words.", "Do not ask unnecessary questions."]}
+
+        service.set_context_provider(provider)
+        await service.handle_transcript_event(_event("Does your platform support multiple suppliers?", 1))
+        prompt = generator.requests[0].system_prompt
+        self.assertIn("Campaign name: SynchTravel", prompt)
+        self.assertIn("Keep replies under 25 words.", prompt)
+        self.assertIn("answer it and stop", prompt)
+        from echoai_voice.providers.groq.response_generator import GroqResponseGenerator
+        messages = GroqResponseGenerator._messages(generator.requests[0])
+        self.assertIn("Keep replies under 25 words.", messages[0]["content"])
+        self.assertIn("answer it and stop", messages[0]["content"])
+        self.assertEqual(messages[-1]["content"], "Does your platform support multiple suppliers?")
+
+    async def test_stale_opening_node_is_not_repeated_after_customer_speaks(self):
+        generator = _Generator()
+        service = ResponseGenerationService(_PersonaManager(), generator)
+        async def provider(_):
+            return {"campaign": {"name": "SynchTravel"},
+                    "current_node": {"id": "opening", "type": "opening", "goal": "Introduce.",
+                                     "prompt": "Hi, I'm Sarah. How can I help?"}}
+        service.set_context_provider(provider)
+        await service.handle_transcript_event(_event("We prepare quotations manually.", 1))
+        self.assertNotIn("Hi, I'm Sarah.", generator.requests[0].system_prompt)
+        self.assertIn("Opening is not a customer-turn instruction", generator.requests[0].system_prompt)
 
     async def test_context_failure_does_not_call_groq_with_generic_persona(self):
         generator = _Generator()
