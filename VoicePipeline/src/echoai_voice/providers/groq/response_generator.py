@@ -41,9 +41,10 @@ class GroqResponseGenerator:
                     f"{request.system_prompt}\n\n"
                     "This is a live voice conversation. Give a direct, natural "
                     "spoken answer. Follow the campaign's response length and "
-                    "question rules. Ask a follow-up only when the current "
-                    "campaign stage requires information the customer has not "
-                    "already provided; do not add a question by default."
+                    "question rules throughout the call. If the customer asks a direct question, "
+                    "answer it and stop unless clarification is essential to that answer. "
+                    "For other turns, ask only when a necessary fact is missing and campaign rules allow it. "
+                    "Do not add a question by default or repeat a greeting."
                 ),
             }
         ]

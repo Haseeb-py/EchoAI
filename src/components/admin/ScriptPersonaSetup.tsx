@@ -22,6 +22,7 @@ import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api-client";
 import { getStoredAuthToken } from "@/lib/auth";
 import CampaignSuggestions from "@/components/admin/CampaignSuggestions";
 import Link from "next/link";
+import { parsePlainTextNodes, type ScriptNode, type ScriptNodeType } from "@/lib/script-import";
 
 const CAMPAIGN_DRAFT_KEY = "echoai_campaign_draft";
 
@@ -102,16 +103,6 @@ const SCRIPT_MIN_LENGTH = 50;
 const defaultScriptText =
   "Introduce yourself and the campaign purpose, ask permission to continue, and listen to the customer's needs.\n\nUse only approved campaign information to answer questions. If an exact detail is unavailable, offer supervisor assistance rather than guessing.\n\nAgree on an appropriate next step without promising messages or actions that have not been arranged.";
 
-type ScriptNodeType = "opening" | "discovery" | "pitch" | "objection" | "closing";
-
-type ScriptNode = {
-  id: string;
-  type: ScriptNodeType;
-  goal: string;
-  prompt: string;
-  next_node_ids: string[];
-};
-
 type ObjectionRecord = { id: string; node_id: string | null; category: string; trigger_terms: string[]; approved_response: string };
 
 const nodeTypes: ScriptNodeType[] = ["opening", "discovery", "pitch", "objection", "closing"];
@@ -127,26 +118,17 @@ function parseNodes(content: string): ScriptNode[] | null {
   try {
     const parsed = JSON.parse(content) as { nodes?: ScriptNode[] } | ScriptNode[];
     const nodes = Array.isArray(parsed) ? parsed : parsed.nodes;
-    if (!Array.isArray(nodes) || !nodes.every((node) => node.id && node.type && node.goal && node.prompt)) return null;
+    if (!Array.isArray(nodes) || !nodes.every((node) =>
+      node && typeof node.id === "string" && node.id.trim() && nodeTypes.includes(node.type)
+      && typeof node.goal === "string" && node.goal.trim()
+      && typeof node.prompt === "string" && node.prompt.trim()
+      && (node.conversation_rules === undefined || (Array.isArray(node.conversation_rules)
+        && node.conversation_rules.every(rule => typeof rule === "string")))
+    )) return null;
     return nodes;
   } catch {
     return null;
   }
-}
-
-function parsePlainTextNodes(content: string): ScriptNode[] | null {
-  // A .txt upload used to leave the old default BPO nodes in place. Preserve
-  // the author's sections as prompts instead of silently saving those defaults.
-  const sections = content.split(/\n\s*\n+/).map((value) => value.trim()).filter(Boolean);
-  if (sections.length < 2) return null;
-  const spokenOpening = sections.findIndex((section) => /^(?:hello|hi|good\s+(?:morning|afternoon|evening))\b/i.test(section.replace(/^#+\s*/, "").trim()));
-  return sections.map((prompt, index) => ({
-    id: `uploaded_${index + 1}`,
-    type: index === (spokenOpening >= 0 ? spokenOpening : 0) ? "opening" : index === sections.length - 1 ? "closing" : "discovery",
-    goal: prompt.split(/[.!?\n]/)[0].trim() || `Complete uploaded section ${index + 1}`,
-    prompt,
-    next_node_ids: index < sections.length - 1 ? [`uploaded_${index + 2}`] : [],
-  }));
 }
 
 function serializeNodes(nodes: ScriptNode[]) {
@@ -274,6 +256,8 @@ export default function ScriptPersonaSetup() {
       setSelectedPersona(parsed.persona || "Professional");
       setScriptName(parsed.scriptName || "enterprise_outbound_v2.txt");
       setScriptText(parsed.scriptText || defaultScriptText);
+      const savedNodes = parsed.scriptText ? parseNodes(parsed.scriptText) || parsePlainTextNodes(parsed.scriptText) : null;
+      if (savedNodes) setNodes(savedNodes);
       setStatus(parsed.status || "Draft");
     } catch {
       setFeedback("Saved draft could not be loaded, so M7 is using the default campaign setup.");
@@ -382,7 +366,7 @@ export default function ScriptPersonaSetup() {
 
   const getPersonaSeed = () => personas.find((persona) => persona.name === selectedPersona) || personas[0];
 
-  const updateNode = (index: number, field: keyof ScriptNode, value: string) => {
+  const updateNode = (index: number, field: "id" | "type" | "goal" | "prompt", value: string) => {
     setNodes((current) => current.map((node, nodeIndex) => {
       if (nodeIndex !== index) return node;
       if (field === "type") return { ...node, type: value as ScriptNodeType };
@@ -585,14 +569,18 @@ export default function ScriptPersonaSetup() {
       return;
     }
 
-    setScriptName(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       const fileText = typeof reader.result === "string" ? reader.result : "";
+      const uploadedNodes = parseNodes(fileText) || parsePlainTextNodes(fileText);
+      if (!uploadedNodes || uploadedNodes.length < 2 || uploadedNodes[0].type !== "opening") {
+        setFeedback("Script not imported. Include an opening and at least one further conversation stage; existing script is unchanged.");
+        return;
+      }
+      setScriptName(file.name);
       setScriptText(fileText);
-       const uploadedNodes = parseNodes(fileText) || parsePlainTextNodes(fileText);
-      if (uploadedNodes) setNodes(uploadedNodes);
-      setFeedback(fileText.trim().length > 0 ? `${file.name} loaded into the script editor.` : "Uploaded script is empty. Add content before saving.");
+      setNodes(uploadedNodes);
+      setFeedback(`${file.name} loaded into the script editor.`);
     };
     reader.readAsText(file);
   };
@@ -708,7 +696,7 @@ export default function ScriptPersonaSetup() {
                   title="Upload and manage sales scripts"
                   action={
                     <>
-                      <input ref={uploadInputRef} type="file" accept=".txt,.md" className="hidden" onChange={handleFileUpload} />
+                      <input ref={uploadInputRef} type="file" accept=".txt,.md,.json" className="hidden" onChange={handleFileUpload} />
                       <Button
                         type="button"
                         variant="outlined"
@@ -793,6 +781,7 @@ export default function ScriptPersonaSetup() {
                           </div>
                           <input value={node.goal} onChange={(event) => updateNode(index, "goal", event.target.value)} aria-label={`Node ${index + 1} goal`} placeholder="Node goal" className="mt-2 w-full rounded-[9px] border border-white/[0.08] bg-[#151824] px-2.5 py-2 text-[11px] text-white outline-none focus:border-[#b9b7ff]/36" />
                           <textarea value={node.prompt} onChange={(event) => updateNode(index, "prompt", event.target.value)} aria-label={`Node ${index + 1} prompt`} placeholder="LLM instruction for this node" rows={3} className="mt-2 w-full resize-none rounded-[9px] border border-white/[0.08] bg-[#151824] px-2.5 py-2 text-[11px] leading-5 text-white outline-none focus:border-[#b9b7ff]/36" />
+                          {node.conversation_rules?.length ? <div className="mt-2 rounded-lg border border-white/10 p-2 text-xs text-white/75"><p className="font-medium">Global conversation rules</p><pre className="mt-1 whitespace-pre-wrap break-words">{node.conversation_rules.join("\n")}</pre></div> : null}
                         </div>
                       ))}
                     </div>
